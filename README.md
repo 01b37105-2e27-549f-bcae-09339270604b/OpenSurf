@@ -2,7 +2,7 @@
 
 [![Build Status](https://img.shields.io/github/actions/workflow/status/yourusername/opensurf/rust.yml?branch=main)](https://github.com/yourusername/opensurf/actions)
 [![Downloads](https://img.shields.io/github/downloads/yourusername/opensurf/total)](https://github.com/yourusername/opensurf/releases)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL_3.0-blue)](LICENSE.txt)
 
 OpenSurf is a **desktop tool** for post-processing and analyzing height maps. It allows you to:
 
