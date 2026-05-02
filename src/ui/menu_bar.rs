@@ -29,6 +29,10 @@ impl MenuBar {
                     ui.close();
                     action = Some(Action::Undo);
                 }
+                if ui.button("Redo").clicked() {
+                    ui.close();
+                    action = Some(Action::Redo);
+                }
                 ui.separator();
                 if ui.button("Open Sample").clicked() {
                     let window = FileDialog::new()
