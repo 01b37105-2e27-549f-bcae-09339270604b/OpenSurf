@@ -1,4 +1,5 @@
 use crate::state::app::{AppData, AppView};
+use crate::state::command::action::ToggleGlobalMinMax;
 use crate::state::{Action, Command, LoadSamples};
 
 use egui::Ui;
@@ -70,7 +71,7 @@ impl MenuBar {
                         .clicked()
                     {
                         ui.close();
-                        // action = Some(ViewToggleAction::GlobalMinMax.wrap());
+                        action = Some(Action::Command(Box::new(ToggleGlobalMinMax::new())));
                     }
                     ui.menu_button("Gradient", |ui| {
                         let current = *data.current_gradient_id();

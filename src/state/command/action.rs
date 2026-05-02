@@ -104,7 +104,28 @@ impl Command for LoadSamples {
     }
 
     fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
-        self.index.iter().map(|index| data.remove_sample(*index));
+        for &index in self.index.iter().rev() {
+            data.remove_sample(index);
+        }
+        None
+    }
+}
+
+pub struct ToggleGlobalMinMax;
+
+impl ToggleGlobalMinMax {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl Command for ToggleGlobalMinMax {
+    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        view.global_min_max.toggle();
+        None
+    }
+    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        view.global_min_max.toggle();
         None
     }
 }
