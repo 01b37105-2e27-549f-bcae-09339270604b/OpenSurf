@@ -1,0 +1,89 @@
+use egui::{Align, Color32, Layout, RichText, Ui};
+use std::time::Instant;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Message {
+    Info(String),
+    Success(String),
+    Error(String),
+}
+
+impl Message {
+    pub fn info<S: Into<String>>(s: S) -> Self {
+        Message::Info(s.into())
+    }
+
+    pub fn success<S: Into<String>>(s: S) -> Self {
+        Message::Success(s.into())
+    }
+
+    pub fn error<S: Into<String>>(s: S) -> Self {
+        Message::Error(s.into())
+    }
+}
+
+pub struct StatusBar {
+    message: Option<Message>,
+    timestamp: Option<Instant>,
+}
+
+impl Default for StatusBar {
+    fn default() -> Self {
+        Self {
+            message: None,
+            timestamp: None,
+        }
+    }
+}
+
+impl StatusBar {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets a new status message
+    pub fn notify(&mut self, message: Message) {
+        self.message = Some(message);
+        self.timestamp = Some(Instant::now());
+    }
+
+    /// Called on every frame to handle auto-clearing
+    pub fn update(&mut self, ttl: u64) {
+        if let (Some(timestamp), Some(Message::Success(_))) = (self.timestamp, &self.message) {
+            if timestamp.elapsed().as_secs() >= ttl {
+                self.message = None;
+                self.timestamp = None;
+            }
+        }
+    }
+
+    /// Renders the status bar at the bottom of the UI
+    pub fn ui(&mut self, ui: &mut Ui, current_sample_dim: Option<(usize, usize)>) {
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            if let Some(dim) = current_sample_dim {
+                ui.label(
+                    RichText::new(&format!("{}x{}px", dim.0, dim.1))
+                        .small()
+                        .color(Color32::GRAY),
+                );
+                ui.add_space(4.0);
+            }
+            if let Some(message) = &self.message {
+                let (text, color) = match message {
+                    Message::Success(text) => (text, Color32::GREEN),
+                    Message::Error(text) => (text, Color32::RED),
+                    Message::Info(text) => (text, Color32::WHITE),
+                };
+
+                ui.label(RichText::new(text).small().color(color));
+
+                if ui.button("x").clicked() {
+                    self.message = None;
+                    self.timestamp = None;
+                }
+            } else {
+                ui.label(RichText::new("Ready").small().color(Color32::GRAY));
+            }
+        });
+    }
+}

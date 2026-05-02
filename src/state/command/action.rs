@@ -1,0 +1,110 @@
+use std::path::PathBuf;
+
+use crate::{
+    state::{
+        app::{AppData, AppView},
+        sample::Sample,
+    },
+    ui::status_bar::Message,
+};
+
+pub trait Command {
+    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message>;
+    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message>;
+}
+
+pub enum Action {
+    Quit,
+    Undo,
+    Redo,
+    Command(Box<dyn Command>),
+}
+
+pub struct SelectSample {
+    old: Option<usize>,
+    new: usize,
+}
+
+impl SelectSample {
+    pub fn new(index: usize) -> Self {
+        Self {
+            old: None,
+            new: index,
+        }
+    }
+}
+
+impl Command for SelectSample {
+    fn apply(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
+        if self.old.is_none() {
+            self.old = Some(*data.current_sample_id());
+        }
+        data.select_sample(self.new);
+        None
+    }
+
+    fn undo(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
+        let old = self.old.expect("undo called before apply");
+        data.select_sample(old);
+        None
+    }
+}
+
+pub struct DeleteSample {
+    sample: Option<Sample>,
+    index: usize,
+}
+
+impl DeleteSample {
+    pub fn new(index: usize) -> Self {
+        Self {
+            sample: None,
+            index,
+        }
+    }
+}
+
+impl Command for DeleteSample {
+    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        if self.sample.is_none() {
+            self.sample = Some(data.remove_sample(self.index));
+        }
+        None
+    }
+
+    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        data.insert_sample(
+            self.index,
+            self.sample.take().expect("undo called before apply"),
+        );
+        Some(Message::info("Restored sample"))
+    }
+}
+
+pub struct LoadSamples {
+    path: PathBuf,
+    index: Vec<usize>,
+}
+
+impl LoadSamples {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            index: Vec::new(),
+        }
+    }
+}
+
+impl Command for LoadSamples {
+    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        let start = data.samples().len();
+        data.load_samples(self.path.clone());
+        self.index = (start..data.samples().len()).collect();
+        Some(Message::success("sample(s) loaded"))
+    }
+
+    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        self.index.iter().map(|index| data.remove_sample(*index));
+        None
+    }
+}
