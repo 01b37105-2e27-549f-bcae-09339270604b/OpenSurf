@@ -129,3 +129,32 @@ impl Command for ToggleGlobalMinMax {
         None
     }
 }
+
+pub struct SelectGradient {
+    old_index: Option<usize>,
+    new_index: usize,
+}
+
+impl SelectGradient {
+    pub fn new(index: usize) -> Self {
+        Self {
+            old_index: None,
+            new_index: index,
+        }
+    }
+}
+
+impl Command for SelectGradient {
+    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        if self.old_index.is_none() {
+            self.old_index = Some(*data.current_gradient_id());
+        }
+        data.select_gradient(self.new_index);
+        None
+    }
+    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        let old_index = self.old_index.expect("undo called before apply");
+        data.select_gradient(old_index);
+        None
+    }
+}

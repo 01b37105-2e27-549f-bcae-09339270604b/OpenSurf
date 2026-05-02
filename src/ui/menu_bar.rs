@@ -1,5 +1,5 @@
 use crate::state::app::{AppData, AppView};
-use crate::state::command::action::ToggleGlobalMinMax;
+use crate::state::command::action::{SelectGradient, ToggleGlobalMinMax};
 use crate::state::{Action, Command, LoadSamples};
 
 use egui::Ui;
@@ -79,13 +79,8 @@ impl MenuBar {
                             let selected = index == current;
                             if ui.selectable_label(selected, grad.name()).clicked() {
                                 ui.close();
-                                // action = Some(
-                                //     DataSelectAction::Gradient {
-                                //         old_index: current,
-                                //         new_index: index,
-                                //     }
-                                //     .wrap(),
-                                // );
+                                action =
+                                    Some(Action::Command(Box::new(SelectGradient::new(index))));
                             }
                         }
                     });
