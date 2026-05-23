@@ -5,7 +5,6 @@ use crate::utils::{screen_to_world, world_to_screen};
 
 use egui::{Ui, Vec2};
 
-#[derive(Clone)]
 pub struct Sample {
     pub title: String,
     pub labels: Vec<String>,
@@ -158,7 +157,7 @@ impl Sample {
         let max_tile_x = self.texture.max_tile_x;
 
         // Gets the texture tiles
-        if let Some(tiles) = self.texture.get(ui, gradient, global_min_max) {
+        if let Some(tiles) = self.texture.get_or_update(ui, gradient, global_min_max) {
             // Displays all the visible ones
             for (tile_x, tile_y) in visible_tiles {
                 let tile_idx = tile_y * max_tile_x + tile_x;
