@@ -1,7 +1,6 @@
-use crate::state::app::data::HeightMapGradient;
 use crate::state::impact::Impact;
-use crate::state::sample::{SampleView, Texture};
-use crate::state::{DragMode, HeightMap, Vector2, Vector3};
+use crate::state::sample::{HeightMapTexture, SampleView};
+use crate::state::{DragMode, Gradient, HeightMap, Vector2, Vector3};
 use crate::utils::{screen_to_world, world_to_screen};
 
 use egui::{Ui, Vec2};
@@ -12,7 +11,7 @@ pub struct Sample {
     pub labels: Vec<String>,
     pub color: String,
     pub height_map: HeightMap,
-    pub texture: Texture,
+    pub texture: HeightMapTexture,
     pub impacts: Vec<Impact>,
     pub view: SampleView,
 }
@@ -29,7 +28,7 @@ impl Sample {
             title,
             labels,
             color,
-            texture: Texture::from_height_map(height_map.clone()),
+            texture: HeightMapTexture::from_height_map(height_map.clone()),
             height_map: height_map,
             impacts: impacts.unwrap_or_default(),
             view: SampleView::new(),
@@ -124,7 +123,7 @@ impl Sample {
     fn get_visible_tiles(&self, pan: Vec2, zoom: f32, screen_size: Vec2) -> Vec<(usize, usize)> {
         let world_tl = screen_to_world(Vec2::ZERO, pan, zoom);
         let world_br = screen_to_world(screen_size, pan, zoom);
-        let tile_size = Texture::MAX_TEXTURE_SIDE as f64;
+        let tile_size = HeightMapTexture::MAX_TEXTURE_SIDE as f64;
         let epsilon = (100.0 / zoom as f64).max(1.0);
 
         // Calculates first and last tile for each dimention
@@ -151,37 +150,39 @@ impl Sample {
     pub fn display_height_map(
         &mut self,
         ui: &mut Ui,
-        gradient: HeightMapGradient,
+        gradient: Gradient,
         global_min_max: Option<(f64, f64)>,
     ) {
         let visible_tiles =
             self.get_visible_tiles(self.view.pan, self.view.zoom, ui.max_rect().size());
+        let max_tile_x = self.texture.max_tile_x;
 
         // Gets the texture tiles
         if let Some(tiles) = self.texture.get(ui, gradient, global_min_max) {
             // Displays all the visible ones
             for (tile_x, tile_y) in visible_tiles {
-                let texture_handle = &tiles[tile_y][tile_x];
+                let tile_idx = tile_y * max_tile_x + tile_x;
+                if let Some(texture_handle) = &tiles[tile_idx] {
+                    // Calculates tile position in world space
+                    let world_x = tile_x as f64 * HeightMapTexture::MAX_TEXTURE_SIDE as f64;
+                    let world_y = tile_y as f64 * HeightMapTexture::MAX_TEXTURE_SIDE as f64;
+                    let screen_pos = world_to_screen(
+                        Vector2::new(world_x, world_y),
+                        self.view.pan,
+                        self.view.zoom,
+                    );
 
-                // Calculates tile position in world space
-                let world_x = tile_x as f64 * Texture::MAX_TEXTURE_SIDE as f64;
-                let world_y = tile_y as f64 * Texture::MAX_TEXTURE_SIDE as f64;
-                let screen_pos = world_to_screen(
-                    Vector2::new(world_x, world_y),
-                    self.view.pan,
-                    self.view.zoom,
-                );
-
-                // Renders with proper size and position
-                ui.painter().image(
-                    texture_handle.id(),
-                    egui::Rect::from_min_size(
-                        screen_pos.to_pos2(),
-                        texture_handle.size_vec2() * self.view.zoom,
-                    ),
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
+                    // Renders with proper size and position
+                    ui.painter().image(
+                        texture_handle.id(),
+                        egui::Rect::from_min_size(
+                            screen_pos.to_pos2(),
+                            texture_handle.size_vec2() * self.view.zoom,
+                        ),
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        egui::Color32::WHITE,
+                    );
+                }
             }
         }
     }

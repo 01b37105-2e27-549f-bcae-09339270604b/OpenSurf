@@ -5,7 +5,7 @@ use crate::ui::status_bar::Message;
 use crate::ui::{MenuBar, StatusBar, sample_tabs_ui};
 
 use eframe::{App, Frame, egui};
-use egui::{CentralPanel, Panel, Ui};
+use egui::{CentralPanel, Panel, Ui, ViewportCommand};
 use rfd::FileDialog;
 
 pub struct OpenSurf {
@@ -30,12 +30,18 @@ impl Default for OpenSurf {
 
 impl App for OpenSurf {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
+        if self.data.is_loading() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
+        }
+
         // Consume newly loaded samples coming from async/background loading
         for result in self.data.new_samples() {
             match result {
                 Ok(sample) => {
                     self.data.add_sample(sample);
                     self.status_bar.notify(Message::success("Sample loaded"));
+                    ui.ctx().request_repaint();
                 }
                 Err(e) => self
                     .status_bar
@@ -48,7 +54,10 @@ impl App for OpenSurf {
             if let Some(action) = self.menu_bar.ui(ui, &self.view, &self.data) {
                 // Execute the action and optionally produce a user-facing message
                 let message = match action {
-                    Action::Quit => std::process::exit(0),
+                    Action::Quit => {
+                        ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+                        None
+                    }
                     Action::Undo => self.history.undo(&mut self.data, &mut self.view),
                     Action::Redo => self.history.redo(&mut self.data, &mut self.view),
                     Action::Command(command) => {
@@ -89,7 +98,7 @@ impl App for OpenSurf {
                 // Update and render the status bar with latest information
                 self.status_bar.update(5);
                 self.status_bar
-                    .ui(ui, self.data.current_sample_dimentions())
+                    .ui(ui, self.data.current_sample_dimensions())
             });
 
         CentralPanel::default().show_inside(ui, |ui| {
@@ -104,6 +113,7 @@ impl App for OpenSurf {
             // Display current sample if available, otherwise show empty state UI
             if let Some(sample) = self.data.current_sample_mut() {
                 sample.view.update(ui);
+                // dbg!(sample.view.pan, sample.view.zoom);
                 sample.display_height_map(ui, gradient, min_max);
             } else {
                 ui.vertical_centered(|ui| {

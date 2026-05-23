@@ -10,7 +10,7 @@ impl Default for SampleView {
     fn default() -> Self {
         Self {
             pan: Vec2::ZERO,
-            zoom: 0.0,
+            zoom: 0.1,
         }
     }
 }

@@ -1,13 +1,12 @@
 [package]
-name = "s2i"
+name = "OpenSurf"
 version = "0.0.1"
 edition = "2024"
 
 [dependencies]
-colorgrad = { version = "0.8.0", features = ["preset"] }
 crossbeam-channel = "0.5.15"
-eframe = "0.34.1"
-egui = "0.34.1"
+eframe = "0.34.2"
+egui = "0.34.2"
 image = "0.25.10"
 rayon = "1.12.0"
 rfd = "0.17.2"

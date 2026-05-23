@@ -1,57 +1,11 @@
 use std::{fs::read_dir, path::PathBuf, thread::spawn};
 
 use crate::{
-    state::{HeightMap, sample::Sample},
+    state::{Gradient, HeightMap, gradient::preset, sample::Sample},
     ui::status_bar::Message,
 };
 
-use colorgrad::{Color, Gradient, GradientColors, LinearGradient, preset};
 use crossbeam_channel::{Receiver, unbounded};
-
-#[derive(Clone)]
-pub enum HeightMapGradient {
-    Cividis(preset::CividisGradient),
-    Cubehelix(preset::CubehelixGradient),
-    Rainbow(preset::RainbowGradient),
-    Sinebow(preset::SinebowGradient),
-    Turbo(preset::TurboGradient),
-    Custom(String, LinearGradient),
-}
-
-impl HeightMapGradient {
-    pub fn name(&self) -> &str {
-        match self {
-            HeightMapGradient::Cividis(_) => "Cividis",
-            HeightMapGradient::Cubehelix(_) => "Cubehelix",
-            HeightMapGradient::Rainbow(_) => "Rainbow",
-            HeightMapGradient::Sinebow(_) => "Sinebow",
-            HeightMapGradient::Turbo(_) => "Turbo",
-            HeightMapGradient::Custom(name, _) => name,
-        }
-    }
-
-    pub fn at(&self, t: f32) -> Color {
-        match self {
-            HeightMapGradient::Cividis(grad) => grad.at(t),
-            HeightMapGradient::Cubehelix(grad) => grad.at(t),
-            HeightMapGradient::Rainbow(grad) => grad.at(t),
-            HeightMapGradient::Sinebow(grad) => grad.at(t),
-            HeightMapGradient::Turbo(grad) => grad.at(t),
-            HeightMapGradient::Custom(_, grad) => grad.at(t),
-        }
-    }
-
-    pub fn colors_iter(&self, n: usize) -> GradientColors<'_> {
-        match self {
-            HeightMapGradient::Cividis(grad) => grad.colors_iter(n),
-            HeightMapGradient::Cubehelix(grad) => grad.colors_iter(n),
-            HeightMapGradient::Rainbow(grad) => grad.colors_iter(n),
-            HeightMapGradient::Sinebow(grad) => grad.colors_iter(n),
-            HeightMapGradient::Turbo(grad) => grad.colors_iter(n),
-            HeightMapGradient::Custom(_, grad) => grad.colors_iter(n),
-        }
-    }
-}
 
 pub struct AppData {
     samples: Vec<Sample>,
@@ -59,7 +13,7 @@ pub struct AppData {
     selected_impact: Option<usize>,
     loading_rx: Option<Receiver<Result<Sample, String>>>,
 
-    gradients: Vec<HeightMapGradient>,
+    gradients: Vec<Gradient>,
     selected_gradient: usize,
 
     global_min_max: (f64, f64),
@@ -72,13 +26,7 @@ impl Default for AppData {
             selected_sample: 0,
             selected_impact: None,
             loading_rx: None,
-            gradients: vec![
-                HeightMapGradient::Cividis(preset::cividis()),
-                HeightMapGradient::Cubehelix(preset::cubehelix_default()),
-                HeightMapGradient::Rainbow(preset::rainbow()),
-                HeightMapGradient::Sinebow(preset::sinebow()),
-                HeightMapGradient::Turbo(preset::turbo()),
-            ],
+            gradients: preset::builtin_gradients(),
             selected_gradient: 0,
             global_min_max: (0.0, 0.0),
         }
@@ -88,6 +36,10 @@ impl Default for AppData {
 impl AppData {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.loading_rx.is_some()
     }
 
     pub fn new_samples(&mut self) -> Vec<Result<Sample, String>> {
@@ -209,21 +161,21 @@ impl AppData {
         }
     }
 
-    pub fn current_gradient(&self) -> &HeightMapGradient {
+    pub fn current_gradient(&self) -> &Gradient {
         self.gradients
             .get(self.selected_gradient)
-            .expect("Gradient list cannot be empty")
+            .expect("Expect gradient list not to be empty")
     }
 
     pub fn current_gradient_id(&self) -> &usize {
         &self.selected_gradient
     }
 
-    pub fn gradients(&self) -> &[HeightMapGradient] {
+    pub fn gradients(&self) -> &[Gradient] {
         &self.gradients.as_slice()
     }
 
-    pub fn current_sample_dimentions(&self) -> Option<(usize, usize)> {
+    pub fn current_sample_dimensions(&self) -> Option<(usize, usize)> {
         self.samples
             .get(self.selected_sample)
             .and_then(|s| Some((s.height_map.width, s.height_map.height)))
