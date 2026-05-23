@@ -10,17 +10,22 @@ use std::sync::{Arc, OnceLock, atomic::AtomicUsize};
 use egui::{ColorImage, TextureHandle, TextureOptions, Ui};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
+// Shared state between worker and UI holding per-tile write-once images and
+// an atomic counter used to detect completion of the full generation batch.
 struct GenerationState {
     images: Arc<Vec<OnceLock<ColorImage>>>,
     remaining_tiles: Arc<AtomicUsize>,
 }
 
+// Cache entry for a single texture configuration (gradient + min/max range),
+// storing GPU texture handles and an optional active generation state.
 struct TextureCacheEntry {
     textures: Vec<Option<TextureHandle>>,
     generation: Option<GenerationState>,
 }
 
-// Main texture cache + async generation state.
+// Main cache and coordinator for tiled heightmap textures, owning source data,
+// cached GPU textures, and active background generation jobs.
 pub struct HeightMapTexture {
     pub max_tile_x: usize,
     pub max_tile_y: usize,
@@ -52,9 +57,9 @@ impl HeightMapTexture {
         }
     }
 
-    // Starts asynchronous tile generation for the current heightmap.
-    // Each tile is rasterized independently in parallel and published
-    // into shared OnceLock image slots for incremental UI upload.
+    // Spawns a background thread that rasterizes the heightmap into tiles using
+    // rayon; each tile is computed independently and written once into a OnceLock,
+    // while progress is tracked via an atomic counter.
     fn start_texture_generation(
         &self,
         lut: GradientLut<256>,
@@ -124,7 +129,8 @@ impl HeightMapTexture {
         }
     }
 
-    // Returns cached textures if available, otherwise starts async generation.
+    // Frame-driven cache resolver that starts generation if needed, uploads ready
+    // tiles to the GPU, and progressively fills the texture cache until complete.
     pub fn get_or_update(
         &mut self,
         ui: &mut Ui,
