@@ -97,8 +97,7 @@ impl App for OpenSurf {
             .show_inside(ui, |ui| {
                 // Update and render the status bar with latest information
                 self.status_bar.update(5);
-                self.status_bar
-                    .ui(ui, self.data.current_sample_dimensions())
+                self.status_bar.ui(ui, &self.data)
             });
 
         CentralPanel::default().show_inside(ui, |ui| {
@@ -113,8 +112,7 @@ impl App for OpenSurf {
             // Display current sample if available, otherwise show empty state UI
             if let Some(sample) = self.data.current_sample_mut() {
                 sample.view.update(ui);
-                // dbg!(sample.view.pan, sample.view.zoom);
-                sample.display_height_map(ui, gradient, min_max);
+                sample.display_surface(ui, gradient, min_max);
             } else {
                 ui.vertical_centered(|ui| {
                     // Render empty state with actions to load data

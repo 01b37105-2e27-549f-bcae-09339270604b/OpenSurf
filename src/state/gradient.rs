@@ -38,11 +38,11 @@ impl ColorStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Interpolation {
     Linear,
-    EaseIn,
-    EaseOut,
-    EaseInOut,
-    Step,
-    Smoothstep,
+    // EaseIn,
+    // EaseOut,
+    // EaseInOut,
+    // Step,
+    // Smoothstep,
 }
 
 fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
@@ -54,23 +54,23 @@ fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
 fn apply_curve(mode: Interpolation, t: f32) -> f32 {
     match mode {
         Interpolation::Linear => t,
-        Interpolation::EaseIn => t * t,
-        Interpolation::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
-        Interpolation::EaseInOut => {
-            if t < 0.5 {
-                2.0 * t * t
-            } else {
-                1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
-            }
-        }
-        Interpolation::Step => {
-            if t < 1.0 {
-                0.0
-            } else {
-                1.0
-            }
-        }
-        Interpolation::Smoothstep => t * t * (3.0 - 2.0 * t),
+        // Interpolation::EaseIn => t * t,
+        // Interpolation::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
+        // Interpolation::EaseInOut => {
+        //     if t < 0.5 {
+        //         2.0 * t * t
+        //     } else {
+        //         1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
+        //     }
+        // }
+        // Interpolation::Step => {
+        //     if t < 1.0 {
+        //         0.0
+        //     } else {
+        //         1.0
+        //     }
+        // }
+        // Interpolation::Smoothstep => t * t * (3.0 - 2.0 * t),
     }
 }
 
@@ -289,6 +289,8 @@ pub mod preset {
             plasma(),
             turbo(),
             terrain(),
+            heatmap(),
+            ice(),
             jet(),
         ]
     }

@@ -27,7 +27,7 @@ impl SampleView {
         // Zoom with mouse wheel
         if response.hovered() && ui.input(|i| i.smooth_scroll_delta.y != 0.0) {
             let zoom_factor = 1.0 + ui.input(|i| i.smooth_scroll_delta.y * 0.001);
-            self.zoom = (self.zoom * zoom_factor).clamp(0.1, 10.0);
+            self.zoom = (self.zoom * zoom_factor).clamp(0.05, 10.0);
         }
 
         // Pan with mouse drag

@@ -1,7 +1,12 @@
 use std::{fs::read_dir, path::PathBuf, thread::spawn};
 
 use crate::{
-    state::{Gradient, HeightMap, gradient::preset, sample::Sample},
+    state::{
+        Gradient,
+        gradient::preset,
+        sample::Sample,
+        surface::{Correction, SurfaceLoader},
+    },
     ui::status_bar::Message,
 };
 
@@ -16,7 +21,7 @@ pub struct AppData {
     gradients: Vec<Gradient>,
     selected_gradient: usize,
 
-    global_min_max: (f64, f64),
+    global_min_max: (f32, f32),
 }
 
 impl Default for AppData {
@@ -59,8 +64,8 @@ impl AppData {
         self.loading_rx = Some(rx);
 
         spawn(move || {
-            let load_path = |path: PathBuf| match HeightMap::from_paths(&path, "./storage/maps") {
-                Ok(height_map) => {
+            let load_path = |path: PathBuf| match SurfaceLoader::from_path(&path) {
+                Ok(surface) => {
                     let name = path
                         .file_stem()
                         .and_then(|s| s.to_str())
@@ -71,8 +76,7 @@ impl AppData {
                         name,
                         Vec::new(),
                         "blue".to_owned(),
-                        height_map,
-                        None,
+                        surface,
                     )));
                 }
                 Err(e) => {
@@ -98,8 +102,8 @@ impl AppData {
 
     pub fn add_sample(&mut self, sample: Sample) {
         self.global_min_max = (
-            self.global_min_max.0.min(sample.texture.local_min),
-            self.global_min_max.1.max(sample.texture.local_max),
+            self.global_min_max.0.min(sample.snapshot.min),
+            self.global_min_max.1.max(sample.snapshot.max),
         );
         self.samples.push(sample);
         self.selected_sample = self.samples.len() - 1;
@@ -107,8 +111,8 @@ impl AppData {
 
     pub fn insert_sample(&mut self, index: usize, sample: Sample) {
         self.global_min_max = (
-            self.global_min_max.0.min(sample.texture.local_min),
-            self.global_min_max.1.max(sample.texture.local_max),
+            self.global_min_max.0.min(sample.snapshot.min),
+            self.global_min_max.1.max(sample.snapshot.max),
         );
         self.samples.insert(index, sample);
         self.selected_sample = index;
@@ -122,12 +126,12 @@ impl AppData {
         self.global_min_max = (
             self.samples
                 .iter()
-                .map(|s| s.texture.local_min)
-                .fold(f64::INFINITY, f64::min),
+                .map(|s| s.snapshot.min)
+                .fold(f32::INFINITY, f32::min),
             self.samples
                 .iter()
-                .map(|s| s.texture.local_max)
-                .fold(f64::NEG_INFINITY, f64::max),
+                .map(|s| s.snapshot.max)
+                .fold(f32::NEG_INFINITY, f32::max),
         );
         sample
     }
@@ -139,7 +143,7 @@ impl AppData {
         }
     }
 
-    pub fn global_min_max(&self) -> (f64, f64) {
+    pub fn global_min_max(&self) -> (f32, f32) {
         self.global_min_max
     }
 
@@ -175,9 +179,60 @@ impl AppData {
         &self.gradients.as_slice()
     }
 
-    pub fn current_sample_dimensions(&self) -> Option<(usize, usize)> {
-        self.samples
-            .get(self.selected_sample)
-            .and_then(|s| Some((s.height_map.width, s.height_map.height)))
+    pub fn current_sample_dimensions(&self) -> Option<(usize, usize, f32, f32)> {
+        self.samples.get(self.selected_sample).and_then(|s| {
+            Some((
+                s.snapshot.width,
+                s.snapshot.height,
+                s.snapshot.min,
+                s.snapshot.max,
+            ))
+        })
+    }
+
+    pub fn add_correction(
+        &mut self,
+        sample_index: usize,
+        correction: Box<dyn Correction>,
+    ) -> Result<usize, String> {
+        if let Some(sample) = self.samples.get_mut(sample_index) {
+            let index = sample.add_correction(correction);
+            self.global_min_max = (
+                self.samples
+                    .iter()
+                    .map(|s| s.snapshot.min)
+                    .fold(f32::INFINITY, f32::min),
+                self.samples
+                    .iter()
+                    .map(|s| s.snapshot.max)
+                    .fold(f32::NEG_INFINITY, f32::max),
+            );
+            Ok(index)
+        } else {
+            Err("No such Sample".to_owned())
+        }
+    }
+
+    pub fn remove_correction(
+        &mut self,
+        sample_index: usize,
+        inserted_at: usize,
+    ) -> Result<Box<dyn Correction>, String> {
+        if let Some(sample) = self.samples.get_mut(sample_index) {
+            let correction = sample.remove_correction(inserted_at);
+            self.global_min_max = (
+                self.samples
+                    .iter()
+                    .map(|s| s.snapshot.min)
+                    .fold(f32::INFINITY, f32::min),
+                self.samples
+                    .iter()
+                    .map(|s| s.snapshot.max)
+                    .fold(f32::NEG_INFINITY, f32::max),
+            );
+            correction
+        } else {
+            Err("No such Sample".to_owned())
+        }
     }
 }

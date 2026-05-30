@@ -1,6 +1,8 @@
 use egui::{Align, Color32, Layout, RichText, Ui};
 use std::time::Instant;
 
+use crate::state::app::AppData;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     Info(String),
@@ -58,15 +60,20 @@ impl StatusBar {
     }
 
     /// Renders the status bar at the bottom of the UI
-    pub fn ui(&mut self, ui: &mut Ui, current_sample_dim: Option<(usize, usize)>) {
+    pub fn ui(&mut self, ui: &mut Ui, data: &AppData) {
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            if let Some(dim) = current_sample_dim {
+            if let Some(dim) = data.current_sample_dimensions() {
                 ui.label(
                     RichText::new(&format!("{}x{}px", dim.0, dim.1))
                         .small()
                         .color(Color32::GRAY),
                 );
                 ui.add_space(4.0);
+                ui.label(
+                    RichText::new(&format!("rng{}<>{}", dim.2, dim.3))
+                        .small()
+                        .color(Color32::GRAY),
+                );
             }
             if let Some(message) = &self.message {
                 let (text, color) = match message {

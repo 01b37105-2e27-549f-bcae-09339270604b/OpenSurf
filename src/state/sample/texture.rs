@@ -1,6 +1,7 @@
-// Texture generator: converts a heightmap into tiled GPU textures,
+// Texture generator: converts a surface into tiled GPU textures,
 // using a gradient LUT and background parallel processing.
-use crate::state::{Gradient, GradientLut, HeightMap};
+use crate::state::surface::SurfaceSnapshot;
+use crate::state::{Gradient, GradientLut};
 
 use std::collections::hash_map::{DefaultHasher, HashMap};
 use std::hash::{Hash, Hasher};
@@ -13,7 +14,7 @@ use rayon::iter::{IntoParallelIterator, ParallelIterator};
 // Shared state between worker and UI holding per-tile write-once images and
 // an atomic counter used to detect completion of the full generation batch.
 struct GenerationState {
-    images: Arc<Vec<OnceLock<ColorImage>>>,
+    images: Arc<[OnceLock<ColorImage>]>,
     remaining_tiles: Arc<AtomicUsize>,
 }
 
@@ -24,103 +25,106 @@ struct TextureCacheEntry {
     generation: Option<GenerationState>,
 }
 
-// Main cache and coordinator for tiled heightmap textures, owning source data,
+// Main cache and coordinator for tiled surface textures, owning source data,
 // cached GPU textures, and active background generation jobs.
-pub struct HeightMapTexture {
-    pub max_tile_x: usize,
-    pub max_tile_y: usize,
-
-    pub local_min: f64,
-    pub local_max: f64,
-
-    source_height_map: HeightMap,
+pub struct SurfaceTexture {
     texture_cache: HashMap<u64, TextureCacheEntry>,
 }
 
-impl HeightMapTexture {
+impl SurfaceTexture {
     pub const MAX_TEXTURE_SIDE: usize = 256;
 
     // Builds tile grid dimensions and computes min/max of the dataset
-    pub fn from_height_map(height_map: HeightMap) -> Self {
+    pub fn new() -> Self {
         Self {
-            max_tile_x: height_map.width.div_ceil(Self::MAX_TEXTURE_SIDE),
-            max_tile_y: height_map.height.div_ceil(Self::MAX_TEXTURE_SIDE),
-
-            local_min: height_map.data.iter().fold(f64::INFINITY, |a, b| a.min(*b)),
-            local_max: height_map
-                .data
-                .iter()
-                .fold(f64::NEG_INFINITY, |a, b| a.max(*b)),
-
-            source_height_map: height_map,
             texture_cache: HashMap::new(),
         }
     }
 
-    // Spawns a background thread that rasterizes the heightmap into tiles using
-    // rayon; each tile is computed independently and written once into a OnceLock,
+    pub fn tiled(surface: &SurfaceSnapshot) -> (usize, usize) {
+        (
+            surface.width.div_ceil(Self::MAX_TEXTURE_SIDE),
+            surface.height.div_ceil(Self::MAX_TEXTURE_SIDE),
+        )
+    }
+
+    // Spawns a background thread that rasterizes the Surface into tiles using
+    // rayon. Each tile is computed independently and written once into a OnceLock,
     // while progress is tracked via an atomic counter.
     fn start_texture_generation(
         &self,
+        surface: Arc<SurfaceSnapshot>,
         lut: GradientLut<256>,
-        min_max: (f64, f64),
+        min_max: (f32, f32),
     ) -> GenerationState {
-        let max_tile_x = self.max_tile_x;
-        let max_tile_y = self.max_tile_y;
-        let height_map = self.source_height_map.clone();
+        let max_tiles = Self::tiled(&surface);
+        let total_tiles = max_tiles.0 * max_tiles.1;
+        let max_pixels = Self::MAX_TEXTURE_SIDE * Self::MAX_TEXTURE_SIDE * 4;
 
-        let total_tiles = max_tile_x * max_tile_y;
-        let images = Arc::new(
-            (0..total_tiles)
-                .map(|_| OnceLock::new())
-                .collect::<Vec<_>>(),
-        );
+        let images: Arc<[OnceLock<ColorImage>]> =
+            (0..total_tiles).map(|_| OnceLock::new()).collect();
         let remaining_tiles = Arc::new(AtomicUsize::new(total_tiles));
+
         let worker_images = images.clone();
         let worker_remaining_tiles = remaining_tiles.clone();
 
         std::thread::spawn(move || {
-            let image_height = height_map.height;
-            let image_width = height_map.width;
-
             let norm_factor = 1.0 / (min_max.1 - min_max.0).max(1e-10);
 
-            (0..total_tiles).into_par_iter().for_each(|idx| {
-                let tile_y = idx / max_tile_x;
-                let tile_x = idx % max_tile_x;
+            (0..total_tiles)
+                .into_par_iter()
+                .map_init(
+                    || vec![0u8; max_pixels],
+                    |pixels, idx| {
+                        let tile_y = idx / max_tiles.0;
+                        let tile_x = idx % max_tiles.0;
 
-                let base_y = tile_y * HeightMapTexture::MAX_TEXTURE_SIDE;
-                let base_x = tile_x * HeightMapTexture::MAX_TEXTURE_SIDE;
+                        let base_y = tile_y * SurfaceTexture::MAX_TEXTURE_SIDE;
+                        let base_x = tile_x * SurfaceTexture::MAX_TEXTURE_SIDE;
 
-                let tile_height = (image_height - base_y).min(HeightMapTexture::MAX_TEXTURE_SIDE);
-                let tile_width = (image_width - base_x).min(HeightMapTexture::MAX_TEXTURE_SIDE);
+                        let tile_height = surface
+                            .height
+                            .saturating_sub(base_y)
+                            .min(SurfaceTexture::MAX_TEXTURE_SIDE);
+                        let tile_width = surface
+                            .width
+                            .saturating_sub(base_x)
+                            .min(SurfaceTexture::MAX_TEXTURE_SIDE);
+                        let used_len = tile_width * tile_height * 4;
 
-                let mut pixels = vec![0u8; tile_width * tile_height * 4];
+                        for row in 0..tile_height {
+                            for col in 0..tile_width {
+                                let world_y = base_y + row;
+                                let world_x = base_x + col;
 
-                let mut row_idx = base_y * image_width;
+                                let depth = surface.height(world_x, world_y);
 
-                for row in 0..tile_height {
-                    let base = row_idx + base_x;
+                                let t = ((depth - min_max.0) * norm_factor).clamp(0.0, 1.0);
 
-                    for col in 0..tile_width {
-                        let depth = height_map.data[base + col];
+                                let lut_idx = ((t * 255.0) as usize).min(255);
+                                let rgba = lut.data[lut_idx];
 
-                        let t = ((depth - min_max.0) * norm_factor).clamp(0.0, 1.0);
+                                let i = (row * tile_width + col) * 4;
 
-                        let lut_idx = ((t * 255.0) as usize).min(255);
-                        let rgba = lut.data[lut_idx];
+                                pixels[i] = rgba[0];
+                                pixels[i + 1] = rgba[1];
+                                pixels[i + 2] = rgba[2];
+                                pixels[i + 3] = rgba[3];
+                            }
+                        }
 
-                        let i = (row * tile_width + col) * 4;
-                        pixels[i..i + 4].copy_from_slice(&rgba);
-                    }
-                    row_idx += image_width;
-                }
+                        let image = ColorImage::from_rgba_unmultiplied(
+                            [tile_width, tile_height],
+                            &pixels[..used_len],
+                        );
 
-                let image = ColorImage::from_rgba_unmultiplied([tile_width, tile_height], &pixels);
-
-                let _ = worker_images[idx].set(image);
-                worker_remaining_tiles.fetch_sub(1, Ordering::AcqRel);
-            });
+                        worker_images[idx]
+                            .set(image)
+                            .expect("tile already generated");
+                        worker_remaining_tiles.fetch_sub(1, Ordering::AcqRel);
+                    },
+                )
+                .for_each(|_| {});
         });
 
         GenerationState {
@@ -134,35 +138,39 @@ impl HeightMapTexture {
     pub fn get_or_update(
         &mut self,
         ui: &mut Ui,
+        surface: Arc<SurfaceSnapshot>,
         gradient: Gradient,
-        global_min_max: Option<(f64, f64)>,
-    ) -> Option<&Vec<Option<TextureHandle>>> {
-        let min_max = global_min_max.unwrap_or((self.local_min, self.local_max));
-
-        let round = |v: f64| (v * 1_000_000.0).round() as i64;
+        global_min_max: Option<(f32, f32)>,
+    ) -> &[Option<TextureHandle>] {
+        let min_max = global_min_max.unwrap_or((surface.min, surface.max));
+        let round = |v: f32| (v * 1_000_000.0).round() as i64;
 
         let mut hasher = DefaultHasher::new();
         gradient.hash(&mut hasher);
+        surface.key.hash(&mut hasher);
         round(min_max.0).hash(&mut hasher);
         round(min_max.1).hash(&mut hasher);
         let cache_key = hasher.finish();
 
         if !self.texture_cache.contains_key(&cache_key) {
-            let generation = self.start_texture_generation(gradient.lut::<256>(), min_max);
+            let generation = self.start_texture_generation(surface, gradient.lut::<256>(), min_max);
 
             self.texture_cache.insert(
                 cache_key,
                 TextureCacheEntry {
-                    textures: vec![None; self.max_tile_x * self.max_tile_y],
+                    textures: vec![None; generation.images.len()],
                     generation: Some(generation),
                 },
             );
         }
 
-        let entry = self.texture_cache.get_mut(&cache_key).unwrap();
+        let entry = self
+            .texture_cache
+            .get_mut(&cache_key)
+            .expect("cache key must exist after insert");
 
         if entry.generation.is_none() {
-            return Some(&entry.textures);
+            return &entry.textures;
         }
 
         if let Some(generating) = &entry.generation {
@@ -174,16 +182,7 @@ impl HeightMapTexture {
                 }
 
                 if let Some(image) = generating.images[idx].get() {
-                    let tile_x = idx % self.max_tile_x;
-                    let tile_y = idx / self.max_tile_x;
-
-                    let id = format!(
-                        "hmt_{}_{}_{}_{}",
-                        cache_key,
-                        tile_x,
-                        tile_y,
-                        Self::MAX_TEXTURE_SIDE
-                    );
+                    let id = format!("SurfTx_{}_{}_{}", cache_key, idx, Self::MAX_TEXTURE_SIDE);
 
                     let handle = ui
                         .ctx()
@@ -193,13 +192,14 @@ impl HeightMapTexture {
                 }
             }
 
-            let done = generating.remaining_tiles.load(Ordering::Acquire) == 0;
+            let done = generating.remaining_tiles.load(Ordering::Acquire) == 0
+                && entry.textures.iter().all(|t| t.is_some());
 
             if done {
                 entry.generation = None;
             }
         }
 
-        Some(&entry.textures)
+        &entry.textures
     }
 }

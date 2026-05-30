@@ -4,6 +4,7 @@ use crate::{
     state::{
         app::{AppData, AppView},
         sample::Sample,
+        surface::Correction,
     },
     ui::status_bar::Message,
 };
@@ -156,5 +157,42 @@ impl Command for SelectGradient {
         let old_index = self.old_index.expect("undo called before apply");
         data.select_gradient(old_index);
         None
+    }
+}
+
+pub struct AddCorrection {
+    sample_idx: usize,
+    correction: Option<Box<dyn Correction>>,
+    inserted_at: Option<usize>,
+}
+
+impl AddCorrection {
+    pub fn new(sample_idx: usize, correction: Box<dyn Correction>) -> Self {
+        Self {
+            sample_idx,
+            correction: Some(correction),
+            inserted_at: None,
+        }
+    }
+}
+
+impl Command for AddCorrection {
+    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        match data.add_correction(self.sample_idx, self.correction.take().unwrap()) {
+            Ok(idx) => {
+                self.inserted_at = Some(idx);
+                None
+            }
+            Err(e) => Some(Message::error(e)),
+        }
+    }
+    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+        match data.remove_correction(self.sample_idx, self.inserted_at.take().unwrap()) {
+            Ok(correction) => {
+                self.correction = Some(correction);
+                None
+            }
+            Err(e) => Some(Message::error(e)),
+        }
     }
 }

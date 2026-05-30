@@ -32,5 +32,5 @@ pub struct DragState {
     pub start_mouse: Vector2,
     pub initial_center: Vector2,
     pub initial_radii: Vector2,
-    pub initial_rotation: f64,
+    pub initial_rotation: f32,
 }
