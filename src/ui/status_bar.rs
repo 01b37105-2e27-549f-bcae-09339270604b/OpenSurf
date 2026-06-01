@@ -70,10 +70,11 @@ impl StatusBar {
                 );
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(&format!("rng{}<>{}", dim.2, dim.3))
+                    RichText::new(&format!("rng[{:.2}<>{:.2}]", dim.2, dim.3))
                         .small()
                         .color(Color32::GRAY),
                 );
+                ui.add_space(2.0);
             }
             if let Some(message) = &self.message {
                 let (text, color) = match message {

@@ -66,14 +66,14 @@ impl DeleteSample {
 }
 
 impl Command for DeleteSample {
-    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn apply(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         if self.sample.is_none() {
             self.sample = Some(data.remove_sample(self.index));
         }
         None
     }
 
-    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn undo(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         data.insert_sample(
             self.index,
             self.sample.take().expect("undo called before apply"),
@@ -97,14 +97,14 @@ impl LoadSamples {
 }
 
 impl Command for LoadSamples {
-    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn apply(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         let start = data.samples().len();
         data.load_samples(self.path.clone());
         self.index = (start..data.samples().len()).collect();
         Some(Message::success("sample(s) loaded"))
     }
 
-    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn undo(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         for &index in self.index.iter().rev() {
             data.remove_sample(index);
         }
@@ -121,11 +121,11 @@ impl ToggleGlobalMinMax {
 }
 
 impl Command for ToggleGlobalMinMax {
-    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn apply(&mut self, _data: &mut AppData, view: &mut AppView) -> Option<Message> {
         view.global_min_max.toggle();
         None
     }
-    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn undo(&mut self, _data: &mut AppData, view: &mut AppView) -> Option<Message> {
         view.global_min_max.toggle();
         None
     }
@@ -146,14 +146,14 @@ impl SelectGradient {
 }
 
 impl Command for SelectGradient {
-    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn apply(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         if self.old_index.is_none() {
             self.old_index = Some(*data.current_gradient_id());
         }
         data.select_gradient(self.new_index);
         None
     }
-    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn undo(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         let old_index = self.old_index.expect("undo called before apply");
         data.select_gradient(old_index);
         None
@@ -177,7 +177,7 @@ impl AddCorrection {
 }
 
 impl Command for AddCorrection {
-    fn apply(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn apply(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         match data.add_correction(self.sample_idx, self.correction.take().unwrap()) {
             Ok(idx) => {
                 self.inserted_at = Some(idx);
@@ -186,7 +186,7 @@ impl Command for AddCorrection {
             Err(e) => Some(Message::error(e)),
         }
     }
-    fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    fn undo(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         match data.remove_correction(self.sample_idx, self.inserted_at.take().unwrap()) {
             Ok(correction) => {
                 self.correction = Some(correction);

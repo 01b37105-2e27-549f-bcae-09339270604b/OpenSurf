@@ -155,6 +155,10 @@ impl AppData {
         self.samples.as_slice()
     }
 
+    pub fn current_sample(&self) -> Option<&Sample> {
+        self.samples.get(self.selected_sample)
+    }
+
     pub fn current_sample_mut(&mut self) -> Option<&mut Sample> {
         self.samples.get_mut(self.selected_sample)
     }
