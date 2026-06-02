@@ -31,4 +31,4 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v6
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: https://sonarqube.mydomain.com
+          SONAR_HOST_URL: https://sonarqube.camaroco.fr/
