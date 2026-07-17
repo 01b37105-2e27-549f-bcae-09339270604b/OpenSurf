@@ -62,15 +62,15 @@ impl StatusBar {
     /// Renders the status bar at the bottom of the UI
     pub fn ui(&mut self, ui: &mut Ui, data: &AppData) {
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            if let Some(dim) = data.current_sample_dimensions() {
+            if let Some(dim) = data.current_surface_snapshot() {
                 ui.label(
-                    RichText::new(&format!("{}x{}px", dim.0, dim.1))
+                    RichText::new(&format!("{}x{}px", dim.width, dim.height))
                         .small()
                         .color(Color32::GRAY),
                 );
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(&format!("rng[{:.2}<>{:.2}]", dim.2, dim.3))
+                    RichText::new(&format!("rng[{:.2}<>{:.2}]", dim.min, dim.max))
                         .small()
                         .color(Color32::GRAY),
                 );

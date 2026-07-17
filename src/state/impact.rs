@@ -186,7 +186,7 @@ impl Impact {
                 (min_x..=max_x)
                     .filter_map(|x| {
                         if in_ellipse(x as f32, y as f32) {
-                            let z = surface.height(x, y);
+                            let z = surface.value(x, y);
                             Some((x as f32, y as f32, z))
                         } else {
                             None

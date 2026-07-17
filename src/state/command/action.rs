@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::{
     state::{
-        app::{AppData, AppView},
+        app::{AppData, AppView, data::CorrectionError},
         sample::Sample,
         surface::Correction,
     },
@@ -178,21 +178,24 @@ impl AddCorrection {
 
 impl Command for AddCorrection {
     fn apply(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
-        match data.add_correction(self.sample_idx, self.correction.take().unwrap()) {
-            Ok(idx) => {
-                self.inserted_at = Some(idx);
-                None
-            }
-            Err(e) => Some(Message::error(e)),
+        if let Some(idx) = data.add_correction(self.sample_idx, self.correction.take().unwrap()) {
+            self.inserted_at = Some(idx);
+            None
+        } else {
+            Some(Message::error("Cannot correct nonexistent sample"))
         }
     }
+
     fn undo(&mut self, data: &mut AppData, _view: &mut AppView) -> Option<Message> {
         match data.remove_correction(self.sample_idx, self.inserted_at.take().unwrap()) {
             Ok(correction) => {
                 self.correction = Some(correction);
                 None
             }
-            Err(e) => Some(Message::error(e)),
+            Err(e) => Some(Message::error(match e {
+                CorrectionError::NoSuchSample => "Cannot remove correction from nonexistent sample",
+                CorrectionError::NoSuchCorrection => "Cannot undo nonexistent correction",
+            })),
         }
     }
 }

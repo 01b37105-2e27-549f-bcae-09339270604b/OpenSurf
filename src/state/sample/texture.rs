@@ -34,7 +34,6 @@ pub struct SurfaceTexture {
 impl SurfaceTexture {
     pub const MAX_TEXTURE_SIDE: usize = 256;
 
-    // Builds tile grid dimensions and computes min/max of the dataset
     pub fn new() -> Self {
         Self {
             texture_cache: HashMap::new(),
@@ -97,7 +96,7 @@ impl SurfaceTexture {
                                 let world_y = base_y + row;
                                 let world_x = base_x + col;
 
-                                let depth = surface.height(world_x, world_y);
+                                let depth = surface.value(world_x, world_y);
 
                                 let t = ((depth - min_max.0) * norm_factor).clamp(0.0, 1.0);
 
@@ -120,7 +119,7 @@ impl SurfaceTexture {
 
                         worker_images[idx]
                             .set(image)
-                            .expect("tile already generated");
+                            .expect("Expect tile to be generated only once");
                         worker_remaining_tiles.fetch_sub(1, Ordering::AcqRel);
                     },
                 )

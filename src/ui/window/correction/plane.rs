@@ -34,7 +34,6 @@ enum ProfileMode {
 
 pub struct PlaneCorrectionWindow {
     show: bool,
-    auto_plane: bool,
     preview_init: bool,
     slope_x: f32,
     slope_y: f32,
@@ -48,7 +47,6 @@ impl PlaneCorrectionWindow {
     pub fn new() -> Box<dyn ui::Window> {
         Box::new(Self {
             show: false,
-            auto_plane: false,
             preview_init: false,
             slope_x: 0.0,
             slope_y: 0.0,
@@ -71,11 +69,7 @@ impl PlaneCorrectionWindow {
         let col = self.col_preview.min(width - 1);
 
         let surface_row: PlotPoints = (0..width)
-            .map(|x| {
-                let idx = row * width + x;
-
-                [x as f64, surface.data[idx] as f64]
-            })
+            .map(|x| [x as f64, surface.value(x, row) as f64])
             .collect();
 
         let plane_row: PlotPoints = (0..width)
@@ -87,10 +81,7 @@ impl PlaneCorrectionWindow {
             .collect();
 
         let surface_col: PlotPoints = (0..height)
-            .map(|y| {
-                let idx = y * width + col;
-                [y as f64, surface.data[idx] as f64]
-            })
+            .map(|y| [y as f64, surface.value(col, y) as f64])
             .collect();
 
         let plane_col: PlotPoints = (0..height)
@@ -127,7 +118,6 @@ impl ui::Window for PlaneCorrectionWindow {
     fn show_button(&mut self, ui: &mut Ui) {
         if ui.button("Plane").clicked() {
             ui.close();
-            self.auto_plane = false;
             self.preview_init = false;
             self.slope_x = 0.0;
             self.slope_y = 0.0;
@@ -153,8 +143,6 @@ impl ui::Window for PlaneCorrectionWindow {
                 .resizable(false)
                 .show(ui.ctx(), |ui| {
                     section(ui, "Mode", |ui| {
-                        ui.checkbox(&mut self.auto_plane, "Auto-compute from surface");
-
                         ui.horizontal(|ui| {
                             ui.label("Profile:");
                             ui.radio_value(
@@ -225,36 +213,30 @@ impl ui::Window for PlaneCorrectionWindow {
                     });
 
                     section(ui, "Plane parameters", |ui| {
-                        ui.add_enabled_ui(!self.auto_plane, |ui| {
-                            Grid::new("plane_params_grid")
-                                .num_columns(2)
-                                .spacing([10.0, 6.0])
-                                .show(ui, |ui| {
-                                    ui.label("Slope X:");
-                                    ui.add(
-                                        DragValue::new(&mut self.slope_x)
-                                            .speed(0.0001)
-                                            .fixed_decimals(6),
-                                    );
-                                    ui.end_row();
+                        Grid::new("plane_params_grid")
+                            .num_columns(2)
+                            .spacing([10.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.label("Slope X:");
+                                ui.add(
+                                    DragValue::new(&mut self.slope_x)
+                                        .speed(0.0001)
+                                        .fixed_decimals(6),
+                                );
+                                ui.end_row();
 
-                                    ui.label("Slope Y:");
-                                    ui.add(
-                                        DragValue::new(&mut self.slope_y)
-                                            .speed(0.0001)
-                                            .fixed_decimals(6),
-                                    );
-                                    ui.end_row();
+                                ui.label("Slope Y:");
+                                ui.add(
+                                    DragValue::new(&mut self.slope_y)
+                                        .speed(0.0001)
+                                        .fixed_decimals(6),
+                                );
+                                ui.end_row();
 
-                                    ui.label("Offset:");
-                                    ui.add(DragValue::new(&mut self.offset).speed(0.1));
-                                    ui.end_row();
-                                });
-                        });
-
-                        if self.auto_plane {
-                            ui.label(RichText::new("Auto mode active").color(Color32::GRAY));
-                        }
+                                ui.label("Offset:");
+                                ui.add(DragValue::new(&mut self.offset).speed(0.1));
+                                ui.end_row();
+                            });
                     });
 
                     ui.add_space(6.0);
@@ -264,25 +246,18 @@ impl ui::Window for PlaneCorrectionWindow {
                         if ui.button("Apply").clicked() {
                             self.show = false;
 
-                            let correction = if self.auto_plane {
-                                PlaneCorrection::new(None, None, None)
-                            } else {
-                                PlaneCorrection::new(
-                                    Some(self.slope_x),
-                                    Some(self.slope_y),
-                                    Some(self.offset),
-                                )
-                            };
-
                             action = Some(Action::Command(Box::new(AddCorrection::new(
                                 *data.current_sample_id(),
-                                Box::new(correction),
+                                Box::new(PlaneCorrection::new(
+                                    self.slope_x,
+                                    self.slope_y,
+                                    self.offset,
+                                )),
                             ))));
                         }
 
                         if ui.button("Cancel").clicked() {
                             self.show = false;
-                            self.auto_plane = false;
                         }
                     });
                 });

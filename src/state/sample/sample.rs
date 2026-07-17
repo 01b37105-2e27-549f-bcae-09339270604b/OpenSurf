@@ -10,8 +10,6 @@ use egui::{Ui, Vec2};
 
 pub struct Sample {
     pub title: String,
-    pub labels: Vec<String>,
-    pub color: String,
     pub impacts: Vec<Impact>,
     pub view: SampleView,
 
@@ -21,11 +19,9 @@ pub struct Sample {
 }
 
 impl Sample {
-    pub fn new(title: String, labels: Vec<String>, color: String, mut surface: Surface) -> Self {
+    pub fn new(title: String, mut surface: Surface) -> Self {
         Self {
             title,
-            labels,
-            color,
             texture: SurfaceTexture::new(),
             snapshot: surface.bake(),
             surface,
@@ -124,7 +120,7 @@ impl Sample {
         index
     }
 
-    pub fn remove_correction(&mut self, index: usize) -> Result<Box<dyn Correction>, String> {
+    pub fn remove_correction(&mut self, index: usize) -> Option<Box<dyn Correction>> {
         let correction = self.surface.remove_correction(index);
         self.snapshot = self.surface.bake();
         correction

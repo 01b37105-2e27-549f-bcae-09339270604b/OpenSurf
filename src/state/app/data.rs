@@ -1,27 +1,33 @@
-use std::{fs::read_dir, path::PathBuf, thread::spawn};
+use std::{fs::read_dir, path::PathBuf, sync::Arc, thread::spawn};
 
 use crate::{
     state::{
         Gradient,
         gradient::preset,
         sample::Sample,
-        surface::{Correction, SurfaceLoader},
+        surface::{Correction, SurfaceLoader, SurfaceSnapshot},
     },
     ui::status_bar::Message,
 };
 
 use crossbeam_channel::{Receiver, unbounded};
 
-pub struct AppData {
-    samples: Vec<Sample>,
-    selected_sample: usize,
-    selected_impact: Option<usize>,
-    loading_rx: Option<Receiver<Result<Sample, String>>>,
+pub enum CorrectionError {
+    NoSuchSample,
+    NoSuchCorrection,
+}
 
-    gradients: Vec<Gradient>,
+pub struct AppData {
+    selected_sample: usize,
     selected_gradient: usize,
+    selected_impact: Option<usize>,
 
     global_min_max: (f32, f32),
+
+    samples: Vec<Sample>,
+    gradients: Vec<Gradient>,
+
+    loading_rx: Option<Receiver<Result<Sample, String>>>,
 }
 
 impl Default for AppData {
@@ -41,6 +47,26 @@ impl Default for AppData {
 impl AppData {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn refresh_min_max(&mut self) {
+        self.global_min_max = (
+            self.samples
+                .iter()
+                .map(|s| s.snapshot.min)
+                .fold(f32::INFINITY, f32::min),
+            self.samples
+                .iter()
+                .map(|s| s.snapshot.max)
+                .fold(f32::NEG_INFINITY, f32::max),
+        );
+    }
+
+    fn update_min_max(&mut self, sample: &Sample) {
+        self.global_min_max = (
+            self.global_min_max.0.min(sample.snapshot.min),
+            self.global_min_max.1.max(sample.snapshot.max),
+        );
     }
 
     pub fn is_loading(&self) -> bool {
@@ -72,12 +98,7 @@ impl AppData {
                         .unwrap_or("Unknown")
                         .to_string();
 
-                    let _ = tx.send(Ok(Sample::new(
-                        name,
-                        Vec::new(),
-                        "blue".to_owned(),
-                        surface,
-                    )));
+                    let _ = tx.send(Ok(Sample::new(name, surface)));
                 }
                 Err(e) => {
                     let _ = tx.send(Err(e.to_string()));
@@ -101,19 +122,13 @@ impl AppData {
     }
 
     pub fn add_sample(&mut self, sample: Sample) {
-        self.global_min_max = (
-            self.global_min_max.0.min(sample.snapshot.min),
-            self.global_min_max.1.max(sample.snapshot.max),
-        );
+        self.update_min_max(&sample);
         self.samples.push(sample);
         self.selected_sample = self.samples.len() - 1;
     }
 
     pub fn insert_sample(&mut self, index: usize, sample: Sample) {
-        self.global_min_max = (
-            self.global_min_max.0.min(sample.snapshot.min),
-            self.global_min_max.1.max(sample.snapshot.max),
-        );
+        self.update_min_max(&sample);
         self.samples.insert(index, sample);
         self.selected_sample = index;
     }
@@ -123,16 +138,7 @@ impl AppData {
             self.selected_sample -= 1;
         }
         let sample = self.samples.remove(index);
-        self.global_min_max = (
-            self.samples
-                .iter()
-                .map(|s| s.snapshot.min)
-                .fold(f32::INFINITY, f32::min),
-            self.samples
-                .iter()
-                .map(|s| s.snapshot.max)
-                .fold(f32::NEG_INFINITY, f32::max),
-        );
+        self.refresh_min_max();
         sample
     }
 
@@ -183,60 +189,40 @@ impl AppData {
         &self.gradients.as_slice()
     }
 
-    pub fn current_sample_dimensions(&self) -> Option<(usize, usize, f32, f32)> {
-        self.samples.get(self.selected_sample).and_then(|s| {
-            Some((
-                s.snapshot.width,
-                s.snapshot.height,
-                s.snapshot.min,
-                s.snapshot.max,
-            ))
-        })
+    pub fn current_surface_snapshot(&self) -> Option<Arc<SurfaceSnapshot>> {
+        self.samples
+            .get(self.selected_sample)
+            .and_then(|sample| Some(sample.snapshot.clone()))
     }
 
     pub fn add_correction(
         &mut self,
         sample_index: usize,
         correction: Box<dyn Correction>,
-    ) -> Result<usize, String> {
+    ) -> Option<usize> {
         if let Some(sample) = self.samples.get_mut(sample_index) {
             let index = sample.add_correction(correction);
-            self.global_min_max = (
-                self.samples
-                    .iter()
-                    .map(|s| s.snapshot.min)
-                    .fold(f32::INFINITY, f32::min),
-                self.samples
-                    .iter()
-                    .map(|s| s.snapshot.max)
-                    .fold(f32::NEG_INFINITY, f32::max),
-            );
-            Ok(index)
+            self.refresh_min_max();
+            Some(index)
         } else {
-            Err("No such Sample".to_owned())
+            None
         }
     }
 
     pub fn remove_correction(
         &mut self,
         sample_index: usize,
-        inserted_at: usize,
-    ) -> Result<Box<dyn Correction>, String> {
+        correction_index: usize,
+    ) -> Result<Box<dyn Correction>, CorrectionError> {
         if let Some(sample) = self.samples.get_mut(sample_index) {
-            let correction = sample.remove_correction(inserted_at);
-            self.global_min_max = (
-                self.samples
-                    .iter()
-                    .map(|s| s.snapshot.min)
-                    .fold(f32::INFINITY, f32::min),
-                self.samples
-                    .iter()
-                    .map(|s| s.snapshot.max)
-                    .fold(f32::NEG_INFINITY, f32::max),
-            );
-            correction
+            if let Some(correction) = sample.remove_correction(correction_index) {
+                self.refresh_min_max();
+                Ok(correction)
+            } else {
+                Err(CorrectionError::NoSuchCorrection)
+            }
         } else {
-            Err("No such Sample".to_owned())
+            Err(CorrectionError::NoSuchSample)
         }
     }
 }

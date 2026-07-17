@@ -6,16 +6,25 @@ use std::{
     sync::Arc,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SnapshotId(u64);
+
 pub struct SurfaceSnapshot {
     pub width: usize,
     pub height: usize,
-
-    pub data: Arc<[f32]>,
-
+    pub length: usize,
     pub min: f32,
     pub max: f32,
+    pub key: SnapshotId,
+    data: Arc<[f32]>,
+}
 
-    pub key: u64,
+pub struct Surface {
+    width: usize,
+    height: usize,
+    heightmap: Box<[f32]>,
+    corrections: Vec<Box<dyn Correction>>,
+    snapshot_cache: HashMap<SnapshotId, Arc<SurfaceSnapshot>>,
 }
 
 impl SurfaceSnapshot {
@@ -24,22 +33,17 @@ impl SurfaceSnapshot {
         y * self.width + x
     }
 
-    pub fn height(&self, x: usize, y: usize) -> f32 {
+    pub fn value(&self, x: usize, y: usize) -> f32 {
         self.data[self.idx(x, y)]
+    }
+
+    pub fn data(&self) -> &[f32] {
+        &self.data
     }
 }
 
-pub struct Surface {
-    pub(super) width: usize,
-    pub(super) height: usize,
-    pub(super) heightmap: Vec<f32>,
-
-    corrections: Vec<Box<dyn Correction>>,
-    snapshot_cache: HashMap<u64, Arc<SurfaceSnapshot>>,
-}
-
 impl Surface {
-    pub fn new(width: usize, height: usize, heightmap: Vec<f32>) -> Self {
+    pub fn new(width: usize, height: usize, heightmap: Box<[f32]>) -> Self {
         assert_eq!(heightmap.len(), width * height);
 
         Self {
@@ -56,25 +60,22 @@ impl Surface {
         self.corrections.len() - 1
     }
 
-    pub fn remove_correction(
-        &mut self,
-        index: usize,
-    ) -> std::result::Result<Box<dyn Correction>, String> {
+    pub fn remove_correction(&mut self, index: usize) -> Option<Box<dyn Correction>> {
         if self.corrections.len() > index {
-            Ok(self.corrections.remove(index))
+            Some(self.corrections.remove(index))
         } else {
-            Err("No such Correction".to_owned())
+            None
         }
     }
 
-    pub fn get_cache_key(&self) -> u64 {
+    pub fn get_cache_key(&self) -> SnapshotId {
         let mut hasher = DefaultHasher::new();
         self.width.hash(&mut hasher);
         self.height.hash(&mut hasher);
         for correction in &self.corrections {
             correction.hash(&mut hasher);
         }
-        hasher.finish()
+        SnapshotId(hasher.finish())
     }
 
     pub fn bake(&mut self) -> Arc<SurfaceSnapshot> {
@@ -96,7 +97,7 @@ impl Surface {
                     let mut h = self.heightmap[idx];
 
                     for c in &self.corrections {
-                        h = c.apply(&self, x, y, h);
+                        h = c.apply(x, y, h);
                     }
 
                     out[idx] = h;
@@ -115,6 +116,7 @@ impl Surface {
                 Arc::new(SurfaceSnapshot {
                     width,
                     height,
+                    length: width * height,
                     data: out.into(),
                     min,
                     max,
@@ -125,7 +127,7 @@ impl Surface {
 
         self.snapshot_cache
             .get(&cache_key)
-            .expect("cache key must exist after insert")
+            .expect("Expect cache key to exist after insert")
             .clone()
     }
 }

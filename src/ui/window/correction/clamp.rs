@@ -22,7 +22,7 @@ struct ClampHistogram {
 
 impl ClampHistogram {
     fn from_surface(surface: &SurfaceSnapshot) -> Self {
-        let bin_count = ((surface.data.len() as f32).sqrt() as usize).clamp(32, 256);
+        let bin_count = ((surface.length as f32).sqrt() as usize).clamp(32, 256);
 
         let min = surface.min;
         let max = surface.max;
@@ -32,13 +32,13 @@ impl ClampHistogram {
 
         let mut bins = vec![0usize; bin_count];
 
-        for &h in surface.data.as_ref() {
+        for &h in surface.data() {
             let idx = ((h - min) / bin_width) as usize;
             let idx = idx.min(bin_count - 1);
             bins[idx] += 1;
         }
 
-        let total = surface.data.len();
+        let total = surface.length;
 
         Self {
             min,
