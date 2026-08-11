@@ -1,7 +1,7 @@
-use crate::state::impact::Impact;
-use crate::state::sample::{SampleView, SurfaceTexture};
-use crate::state::surface::{Correction, Surface, SurfaceSnapshot};
-use crate::state::{DragMode, Gradient, Vector2, Vector3};
+use crate::old::impact::Impact;
+use crate::old::sample::{SampleView, SurfaceTexture};
+use crate::old::surface::{Correction, Surface, SurfaceSnapshot};
+use crate::old::{DragMode, Gradient, Vector2, Vector3};
 use crate::utils::{screen_to_world, world_to_screen};
 
 use std::sync::Arc;

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    state::{
+    old::{
         app::{AppData, AppView, data::CorrectionError},
         sample::Sample,
         surface::Correction,

@@ -1,6 +1,6 @@
-use crate::state::drag::{DragMode, DragState};
-use crate::state::surface::SurfaceSnapshot;
-use crate::state::vectors::{Vector2, Vector3};
+use crate::old::drag::{DragMode, DragState};
+use crate::old::surface::SurfaceSnapshot;
+use crate::old::vectors::{Vector2, Vector3};
 
 use rayon::prelude::*;
 use std::f32::consts::PI;

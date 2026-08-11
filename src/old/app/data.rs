@@ -1,7 +1,7 @@
 use std::{fs::read_dir, path::PathBuf, sync::Arc, thread::spawn};
 
 use crate::{
-    state::{
+    old::{
         Gradient,
         gradient::preset,
         sample::Sample,
