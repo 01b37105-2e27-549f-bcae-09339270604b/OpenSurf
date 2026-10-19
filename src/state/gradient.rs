@@ -154,7 +154,7 @@ impl Gradient {
 }
 
 pub mod preset {
-    use super::{ColorStop, Gradient, Interpolation, Rgba8};
+    use crate::state::{ColorStop, Gradient, Interpolation, Rgba8};
 
     pub fn grayscale() -> Gradient {
         Gradient::new(

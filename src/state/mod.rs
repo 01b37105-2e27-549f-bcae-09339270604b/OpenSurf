@@ -1,6 +1,5 @@
 pub mod app;
 pub mod command;
-pub mod document;
 pub mod drag;
 pub mod gradient;
 pub mod impact;

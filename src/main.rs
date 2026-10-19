@@ -1,8 +1,5 @@
 mod app;
-mod io;
-mod processing;
-mod project;
-mod render;
+mod state;
 mod ui;
 mod utils;
 
@@ -31,7 +28,7 @@ fn main() -> Result {
         ..Default::default()
     };
     run_native(
-        "OpenSurf",
+        "Open Surface",
         options,
         Box::new(|_cc| Ok(Box::new(OpenSurf::default()))),
     )
