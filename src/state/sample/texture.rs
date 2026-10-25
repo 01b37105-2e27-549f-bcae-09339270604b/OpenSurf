@@ -1,7 +1,7 @@
 // Texture generator: converts a surface into tiled GPU textures,
 // using a gradient LUT and background parallel processing.
 use crate::state::surface::SurfaceSnapshot;
-use crate::state::{Gradient, GradientLut};
+use crate::state::{ColorMap, Gradient, GradientLut};
 
 use std::collections::hash_map::{DefaultHasher, HashMap};
 use std::hash::{Hash, Hasher};
@@ -54,6 +54,7 @@ impl SurfaceTexture {
         &self,
         surface: Arc<SurfaceSnapshot>,
         lut: GradientLut<256>,
+        color_map: ColorMap,
         min_max: (f32, f32),
     ) -> GenerationState {
         let max_tiles = Self::tiled(&surface);
@@ -97,10 +98,8 @@ impl SurfaceTexture {
                                 let world_x = base_x + col;
 
                                 let depth = surface.value(world_x, world_y);
-
-                                let t = ((depth - min_max.0) * norm_factor).clamp(0.0, 1.0);
-
-                                let lut_idx = ((t * 255.0) as usize).min(255);
+                                let mapped = color_map.map(depth, min_max);
+                                let lut_idx = (mapped * 255.0).round() as usize;
                                 let rgba = lut.data[lut_idx];
 
                                 let i = (row * tile_width + col) * 4;
@@ -139,6 +138,7 @@ impl SurfaceTexture {
         ui: &mut Ui,
         surface: Arc<SurfaceSnapshot>,
         gradient: Gradient,
+        color_map: ColorMap,
         global_min_max: Option<(f32, f32)>,
     ) -> &[Option<TextureHandle>] {
         let min_max = global_min_max.unwrap_or((surface.min, surface.max));
@@ -146,13 +146,15 @@ impl SurfaceTexture {
 
         let mut hasher = DefaultHasher::new();
         gradient.hash(&mut hasher);
+        color_map.hash(&mut hasher);
         surface.key.hash(&mut hasher);
         round(min_max.0).hash(&mut hasher);
         round(min_max.1).hash(&mut hasher);
         let cache_key = hasher.finish();
 
         if !self.texture_cache.contains_key(&cache_key) {
-            let generation = self.start_texture_generation(surface, gradient.lut::<256>(), min_max);
+            let generation =
+                self.start_texture_generation(surface, gradient.lut::<256>(), color_map, min_max);
 
             self.texture_cache.insert(
                 cache_key,

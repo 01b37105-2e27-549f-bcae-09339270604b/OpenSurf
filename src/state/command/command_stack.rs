@@ -1,8 +1,5 @@
 use crate::{
-    state::{
-        app::{AppData, AppView},
-        command::Command,
-    },
+    state::{app::AppData, command::Command},
     ui::status_bar::Message,
 };
 
@@ -29,26 +26,25 @@ impl CommandStack {
         &mut self,
         mut command: Box<dyn Command>,
         data: &mut AppData,
-        view: &mut AppView,
     ) -> Option<Message> {
-        let message = command.apply(data, view);
+        let message = command.apply(data);
         self.undo.push(command);
         self.redo.clear();
         message
     }
 
-    pub fn undo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    pub fn undo(&mut self, data: &mut AppData) -> Option<Message> {
         if let Some(mut command) = self.undo.pop() {
-            let message = command.undo(data, view);
+            let message = command.undo(data);
             self.redo.push(command);
             return message;
         }
         Some(Message::info("Nothing to undo"))
     }
 
-    pub fn redo(&mut self, data: &mut AppData, view: &mut AppView) -> Option<Message> {
+    pub fn redo(&mut self, data: &mut AppData) -> Option<Message> {
         if let Some(mut command) = self.redo.pop() {
-            let message = command.apply(data, view);
+            let message = command.apply(data);
             self.undo.push(command);
             return message;
         }

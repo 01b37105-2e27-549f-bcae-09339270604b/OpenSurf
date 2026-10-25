@@ -6,7 +6,7 @@ use crate::{
         Action,
         app::AppData,
         command::action::AddCorrection,
-        surface::{ClampCorrection, SurfaceSnapshot},
+        surface::{Correction, SurfaceSnapshot},
     },
     ui,
 };
@@ -15,7 +15,7 @@ use crate::{
 struct ClampHistogram {
     pub min: f32,
     pub max: f32,
-    pub bins: Vec<usize>,
+    pub bins: Box<[usize]>,
     pub total: usize,
     pub bin_width: f32,
 }
@@ -43,7 +43,7 @@ impl ClampHistogram {
         Self {
             min,
             max,
-            bins,
+            bins: bins.into(),
             total,
             bin_width,
         }
@@ -106,7 +106,7 @@ impl ClampCorrectionWindow {
             .collect();
 
         Plot::new("clamp_histogram")
-            .height(100.0)
+            .height(200.0)
             .allow_zoom(true)
             .allow_scroll(false)
             .center_x_axis(true)
@@ -121,7 +121,7 @@ impl ClampCorrectionWindow {
 }
 
 impl ui::Window for ClampCorrectionWindow {
-    fn show_button(&mut self, ui: &mut Ui) {
+    fn show_button(&mut self, ui: &mut Ui, _data: &AppData) {
         if ui.button("Clamp").clicked() {
             ui.close();
             self.clamp_histogram = None;
@@ -170,10 +170,7 @@ impl ui::Window for ClampCorrectionWindow {
                             self.show = false;
                             action = Some(Action::Command(Box::new(AddCorrection::new(
                                 *data.current_sample_id(),
-                                Box::new(ClampCorrection {
-                                    min: self.clamp_min,
-                                    max: self.clamp_max,
-                                }),
+                                todo!(),
                             ))));
                         }
 

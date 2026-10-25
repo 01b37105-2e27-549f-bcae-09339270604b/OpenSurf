@@ -5,8 +5,8 @@ use crate::{
     state::{
         Action,
         app::AppData,
-        command::action::AddCorrection,
-        surface::{PlaneCorrection, SurfaceSnapshot},
+        command::AddCorrection,
+        surface::{Correction, SurfaceSnapshot},
     },
     ui,
 };
@@ -92,7 +92,7 @@ impl PlaneCorrectionWindow {
             .collect();
 
         Plot::new("plane_preview")
-            .height(160.0)
+            .height(200.0)
             .legend(Legend::default())
             .allow_zoom(true)
             .show(ui, |plot_ui| match self.profile_mode {
@@ -115,7 +115,7 @@ impl PlaneCorrectionWindow {
 }
 
 impl ui::Window for PlaneCorrectionWindow {
-    fn show_button(&mut self, ui: &mut Ui) {
+    fn show_button(&mut self, ui: &mut Ui, _data: &AppData) {
         if ui.button("Plane").clicked() {
             ui.close();
             self.preview_init = false;
@@ -128,140 +128,136 @@ impl ui::Window for PlaneCorrectionWindow {
     }
 
     fn render(&mut self, ui: &mut Ui, data: &AppData) -> Option<Action> {
+        if !self.show {
+            return None;
+        }
+
         let mut action = None;
-        if self.show {
-            if !self.preview_init {
-                if let Some(sample) = data.current_sample() {
-                    self.row_preview = sample.snapshot.height / 2;
-                    self.col_preview = sample.snapshot.width / 2;
-                }
-                self.preview_init = true;
+
+        if !self.preview_init {
+            if let Some(sample) = data.current_sample() {
+                self.row_preview = sample.snapshot.height / 2;
+                self.col_preview = sample.snapshot.width / 2;
             }
+            self.preview_init = true;
+        }
 
-            Window::new("Plane Parameters")
-                .collapsible(false)
-                .resizable(false)
-                .show(ui.ctx(), |ui| {
-                    section(ui, "Mode", |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label("Profile:");
-                            ui.radio_value(
-                                &mut self.profile_mode,
-                                ProfileMode::Horizontal,
-                                "Horizontal",
-                            );
-                            ui.radio_value(
-                                &mut self.profile_mode,
-                                ProfileMode::Vertical,
-                                "Vertical",
-                            );
-                            ui.radio_value(&mut self.profile_mode, ProfileMode::Both, "Both");
-                        });
-                    });
-
-                    section(ui, "Preview", |ui| {
-                        if let Some(sample) = data.current_sample() {
-                            self.draw_plane_preview(ui, &sample.snapshot);
-                        }
-                    });
-
-                    section(ui, "Sampling", |ui| {
-                        if let Some(sample) = data.current_sample() {
-                            let height = sample.snapshot.height.saturating_sub(1);
-                            let width = sample.snapshot.width.saturating_sub(1);
-
-                            match self.profile_mode {
-                                ProfileMode::Horizontal => {
-                                    ui.horizontal(|ui| {
-                                        ui.label("Row:");
-                                        ui.add(
-                                            Slider::new(&mut self.row_preview, 0..=height)
-                                                .drag_value_speed(0.1),
-                                        );
-                                    });
-                                }
-
-                                ProfileMode::Vertical => {
-                                    ui.horizontal(|ui| {
-                                        ui.label("Column:");
-                                        ui.add(
-                                            Slider::new(&mut self.col_preview, 0..=width)
-                                                .drag_value_speed(0.1),
-                                        );
-                                    });
-                                }
-
-                                ProfileMode::Both => {
-                                    ui.horizontal(|ui| {
-                                        ui.label("Row:");
-                                        ui.add(
-                                            Slider::new(&mut self.row_preview, 0..=height)
-                                                .drag_value_speed(0.1),
-                                        );
-                                    });
-
-                                    ui.horizontal(|ui| {
-                                        ui.label("Column:");
-                                        ui.add(
-                                            Slider::new(&mut self.col_preview, 0..=width)
-                                                .drag_value_speed(0.1),
-                                        );
-                                    });
-                                }
-                            }
-                        }
-                    });
-
-                    section(ui, "Plane parameters", |ui| {
-                        Grid::new("plane_params_grid")
-                            .num_columns(2)
-                            .spacing([10.0, 6.0])
-                            .show(ui, |ui| {
-                                ui.label("Slope X:");
-                                ui.add(
-                                    DragValue::new(&mut self.slope_x)
-                                        .speed(0.0001)
-                                        .fixed_decimals(6),
-                                );
-                                ui.end_row();
-
-                                ui.label("Slope Y:");
-                                ui.add(
-                                    DragValue::new(&mut self.slope_y)
-                                        .speed(0.0001)
-                                        .fixed_decimals(6),
-                                );
-                                ui.end_row();
-
-                                ui.label("Offset:");
-                                ui.add(DragValue::new(&mut self.offset).speed(0.1));
-                                ui.end_row();
-                            });
-                    });
-
-                    ui.add_space(6.0);
-                    ui.separator();
-
+        Window::new("Plane Parameters")
+            .collapsible(false)
+            .resizable(false)
+            .show(ui.ctx(), |ui| {
+                section(ui, "Mode", |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            self.show = false;
-
-                            action = Some(Action::Command(Box::new(AddCorrection::new(
-                                *data.current_sample_id(),
-                                Box::new(PlaneCorrection::new(
-                                    self.slope_x,
-                                    self.slope_y,
-                                    self.offset,
-                                )),
-                            ))));
-                        }
-
-                        if ui.button("Cancel").clicked() {
-                            self.show = false;
-                        }
+                        ui.label("Profile:");
+                        ui.radio_value(
+                            &mut self.profile_mode,
+                            ProfileMode::Horizontal,
+                            "Horizontal",
+                        );
+                        ui.radio_value(&mut self.profile_mode, ProfileMode::Vertical, "Vertical");
+                        ui.radio_value(&mut self.profile_mode, ProfileMode::Both, "Both");
                     });
                 });
-        }
+
+                section(ui, "Preview", |ui| {
+                    if let Some(sample) = data.current_sample() {
+                        self.draw_plane_preview(ui, &sample.snapshot);
+                    }
+                });
+
+                section(ui, "Sampling", |ui| {
+                    if let Some(sample) = data.current_sample() {
+                        let height = sample.snapshot.height.saturating_sub(1);
+                        let width = sample.snapshot.width.saturating_sub(1);
+
+                        match self.profile_mode {
+                            ProfileMode::Horizontal => {
+                                ui.horizontal(|ui| {
+                                    ui.label("Row:");
+                                    ui.add(
+                                        Slider::new(&mut self.row_preview, 0..=height)
+                                            .drag_value_speed(0.1),
+                                    );
+                                });
+                            }
+
+                            ProfileMode::Vertical => {
+                                ui.horizontal(|ui| {
+                                    ui.label("Column:");
+                                    ui.add(
+                                        Slider::new(&mut self.col_preview, 0..=width)
+                                            .drag_value_speed(0.1),
+                                    );
+                                });
+                            }
+
+                            ProfileMode::Both => {
+                                ui.horizontal(|ui| {
+                                    ui.label("Row:");
+                                    ui.add(
+                                        Slider::new(&mut self.row_preview, 0..=height)
+                                            .drag_value_speed(0.1),
+                                    );
+                                });
+
+                                ui.horizontal(|ui| {
+                                    ui.label("Column:");
+                                    ui.add(
+                                        Slider::new(&mut self.col_preview, 0..=width)
+                                            .drag_value_speed(0.1),
+                                    );
+                                });
+                            }
+                        }
+                    }
+                });
+
+                section(ui, "Plane parameters", |ui| {
+                    Grid::new("plane_params_grid")
+                        .num_columns(2)
+                        .spacing([10.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Slope X:");
+                            ui.add(
+                                DragValue::new(&mut self.slope_x)
+                                    .speed(0.0001)
+                                    .fixed_decimals(6),
+                            );
+                            ui.end_row();
+
+                            ui.label("Slope Y:");
+                            ui.add(
+                                DragValue::new(&mut self.slope_y)
+                                    .speed(0.0001)
+                                    .fixed_decimals(6),
+                            );
+                            ui.end_row();
+
+                            ui.label("Offset:");
+                            ui.add(DragValue::new(&mut self.offset).speed(0.1));
+                            ui.end_row();
+                        });
+                });
+
+                ui.add_space(6.0);
+                ui.separator();
+
+                ui.horizontal(|ui| {
+                    if ui.button("Apply").clicked() {
+                        self.show = false;
+
+                        action = Some(Action::Command(Box::new(AddCorrection::new(
+                            *data.current_sample_id(),
+                            Correction::plane_correction(self.slope_x, self.slope_y, self.offset),
+                        ))));
+                    }
+
+                    if ui.button("Cancel").clicked() {
+                        self.show = false;
+                    }
+                });
+            });
+
         action
     }
 }

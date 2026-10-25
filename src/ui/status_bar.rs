@@ -1,7 +1,7 @@
 use egui::{Align, Color32, Layout, RichText, Ui};
 use std::time::Instant;
 
-use crate::state::app::AppData;
+use crate::{state::app::AppData, utils::screen_to_world};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
@@ -59,7 +59,7 @@ impl StatusBar {
         }
     }
 
-    /// Renders the status bar at the bottom of the UI
+    /// Renders the status bar at the bottom of the UI.
     pub fn ui(&mut self, ui: &mut Ui, data: &AppData) {
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             if let Some(dim) = data.current_surface_snapshot() {
@@ -68,12 +68,40 @@ impl StatusBar {
                         .small()
                         .color(Color32::GRAY),
                 );
+
                 ui.add_space(4.0);
+
                 ui.label(
                     RichText::new(&format!("rng[{:.2}<>{:.2}]", dim.min, dim.max))
                         .small()
                         .color(Color32::GRAY),
                 );
+
+                if let (Some(sample), Some(pointer)) =
+                    (data.current_sample(), ui.ctx().pointer_hover_pos())
+                {
+                    let view = sample.view();
+                    let pos = screen_to_world(pointer.to_vec2(), view.pan, view.zoom);
+
+                    ui.add_space(4.0);
+
+                    let x = pos.x.floor() as isize;
+                    let y = pos.y.floor() as isize;
+
+                    let text =
+                        if x >= 0 && y >= 0 && x < dim.width as isize && y < dim.height as isize {
+                            let depth = sample.snapshot.value(x as usize, y as usize);
+                            format!(
+                                "pos(x={}, y={}, z={:.2})",
+                                pos.x as usize, pos.y as usize, depth
+                            )
+                        } else {
+                            format!("pos(x={}, y={}, z=—)", pos.x as usize, pos.y as usize)
+                        };
+
+                    ui.label(RichText::new(text).small().color(Color32::GRAY));
+                }
+
                 ui.add_space(2.0);
             }
             if let Some(message) = &self.message {

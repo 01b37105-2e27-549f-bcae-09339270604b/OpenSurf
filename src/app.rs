@@ -1,6 +1,6 @@
-use crate::state::app::{AppData, AppView};
+use crate::state::app::AppData;
 use crate::state::command::command_stack::CommandStack;
-use crate::state::{Action, Command, LoadSamples};
+use crate::state::{Action, Command, LoadSamples, RangeMode};
 use crate::ui::status_bar::Message;
 use crate::ui::{MenuBar, StatusBar, sample_tabs_ui};
 
@@ -10,7 +10,6 @@ use rfd::FileDialog;
 
 pub struct OpenSurf {
     data: AppData,
-    view: AppView,
     history: CommandStack,
     menu_bar: MenuBar,
     status_bar: StatusBar,
@@ -20,7 +19,6 @@ impl Default for OpenSurf {
     fn default() -> Self {
         Self {
             data: AppData::new(),
-            view: AppView::new(),
             history: CommandStack::new(),
             menu_bar: MenuBar::new(),
             status_bar: StatusBar::new(),
@@ -51,19 +49,16 @@ impl App for OpenSurf {
 
         Panel::top("menu_bar").show_inside(ui, |ui| {
             // Handle actions emitted by the menu bar
-            if let Some(action) = self.menu_bar.ui(ui, &self.view, &self.data) {
+            if let Some(action) = self.menu_bar.ui(ui, &self.data) {
                 // Execute the action and optionally produce a user-facing message
                 let message = match action {
                     Action::Quit => {
                         ui.ctx().send_viewport_cmd(ViewportCommand::Close);
                         None
                     }
-                    Action::Undo => self.history.undo(&mut self.data, &mut self.view),
-                    Action::Redo => self.history.redo(&mut self.data, &mut self.view),
-                    Action::Command(command) => {
-                        self.history
-                            .execute(command, &mut self.data, &mut self.view)
-                    }
+                    Action::Undo => self.history.undo(&mut self.data),
+                    Action::Redo => self.history.redo(&mut self.data),
+                    Action::Command(command) => self.history.execute(command, &mut self.data),
                 };
                 // Forward any message to the status bar
                 if let Some(message) = message {
@@ -82,10 +77,7 @@ impl App for OpenSurf {
                         sample_tabs_ui(ui, self.data.samples(), *self.data.current_sample_id())
                     {
                         // Execute the command and optionally produce a message
-                        if let Some(message) =
-                            self.history
-                                .execute(command, &mut self.data, &mut self.view)
-                        {
+                        if let Some(message) = self.history.execute(command, &mut self.data) {
                             self.status_bar.notify(message);
                         }
                     }
@@ -102,17 +94,18 @@ impl App for OpenSurf {
 
         CentralPanel::default().show_inside(ui, |ui| {
             // Resolve visualization parameters (global min/max and gradient)
-            let min_max = self
-                .view
-                .global_min_max
-                .is_enabled()
-                .then(|| self.data.global_min_max());
-            let gradient = self.data.current_gradient().clone();
+            let color_map = self.data.color_map().clone();
+            let min_max = match color_map.range_mode() {
+                RangeMode::Global => Some(self.data.global_min_max()),
+                RangeMode::PerSample => None,
+                RangeMode::Fixed { min, max } => Some((min, max)),
+            };
+            let gradient = self.data.gradient().clone();
 
             // Display current sample if available, otherwise show empty state UI
             if let Some(sample) = self.data.current_sample_mut() {
                 sample.view.update(ui);
-                sample.display_surface(ui, gradient, min_max);
+                sample.display_surface(ui, gradient, color_map, min_max);
             } else {
                 ui.vertical_centered(|ui| {
                     // Render empty state with actions to load data
@@ -130,10 +123,7 @@ impl App for OpenSurf {
                         if let Some(path) = window.pick_file() {
                             let command = Box::new(LoadSamples::new(path)) as Box<dyn Command>;
                             // Execute the load command and forward any message
-                            if let Some(message) =
-                                self.history
-                                    .execute(command, &mut self.data, &mut self.view)
-                            {
+                            if let Some(message) = self.history.execute(command, &mut self.data) {
                                 self.status_bar.notify(message);
                             }
                         }
@@ -147,10 +137,7 @@ impl App for OpenSurf {
                         if let Some(path) = window.pick_folder() {
                             let command = Box::new(LoadSamples::new(path)) as Box<dyn Command>;
                             // Execute the load command and forward any message
-                            if let Some(message) =
-                                self.history
-                                    .execute(command, &mut self.data, &mut self.view)
-                            {
+                            if let Some(message) = self.history.execute(command, &mut self.data) {
                                 self.status_bar.notify(message);
                             }
                         }

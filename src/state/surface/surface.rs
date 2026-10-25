@@ -1,4 +1,4 @@
-use super::correction::Correction;
+use super::Correction;
 
 use std::{
     collections::HashMap,
@@ -23,7 +23,7 @@ pub struct Surface {
     width: usize,
     height: usize,
     heightmap: Box<[f32]>,
-    corrections: Vec<Box<dyn Correction>>,
+    corrections: Vec<Correction>,
     snapshot_cache: HashMap<SnapshotId, Arc<SurfaceSnapshot>>,
 }
 
@@ -55,12 +55,12 @@ impl Surface {
         }
     }
 
-    pub fn add_correction(&mut self, correction: Box<dyn Correction>) -> usize {
+    pub fn add_correction(&mut self, correction: Correction) -> usize {
         self.corrections.push(correction);
         self.corrections.len() - 1
     }
 
-    pub fn remove_correction(&mut self, index: usize) -> Option<Box<dyn Correction>> {
+    pub fn remove_correction(&mut self, index: usize) -> Option<Correction> {
         if self.corrections.len() > index {
             Some(self.corrections.remove(index))
         } else {

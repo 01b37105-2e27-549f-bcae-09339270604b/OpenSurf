@@ -2,7 +2,7 @@ use std::{fs::read_dir, path::PathBuf, sync::Arc, thread::spawn};
 
 use crate::{
     state::{
-        Gradient,
+        ColorMap, Gradient,
         gradient::preset,
         sample::Sample,
         surface::{Correction, SurfaceLoader, SurfaceSnapshot},
@@ -19,13 +19,13 @@ pub enum CorrectionError {
 
 pub struct AppData {
     selected_sample: usize,
-    selected_gradient: usize,
     selected_impact: Option<usize>,
 
     global_min_max: (f32, f32),
 
     samples: Vec<Sample>,
-    gradients: Vec<Gradient>,
+    gradient: Gradient,
+    color_map: ColorMap,
 
     loading_rx: Option<Receiver<Result<Sample, String>>>,
 }
@@ -37,8 +37,8 @@ impl Default for AppData {
             selected_sample: 0,
             selected_impact: None,
             loading_rx: None,
-            gradients: preset::builtin_gradients(),
-            selected_gradient: 0,
+            gradient: preset::grayscale(),
+            color_map: ColorMap::default(),
             global_min_max: (0.0, 0.0),
         }
     }
@@ -169,24 +169,20 @@ impl AppData {
         self.samples.get_mut(self.selected_sample)
     }
 
-    pub fn select_gradient(&mut self, index: usize) {
-        if index < self.gradients.len() {
-            self.selected_gradient = index;
-        }
+    pub fn set_gradient(&mut self, gradient: &Gradient) {
+        self.gradient = gradient.clone();
     }
 
-    pub fn current_gradient(&self) -> &Gradient {
-        self.gradients
-            .get(self.selected_gradient)
-            .expect("Expect gradient list not to be empty")
+    pub fn gradient(&self) -> &Gradient {
+        &self.gradient
     }
 
-    pub fn current_gradient_id(&self) -> &usize {
-        &self.selected_gradient
+    pub fn set_color_map(&mut self, color_map: ColorMap) {
+        self.color_map = color_map;
     }
 
-    pub fn gradients(&self) -> &[Gradient] {
-        &self.gradients.as_slice()
+    pub fn color_map(&self) -> &ColorMap {
+        &self.color_map
     }
 
     pub fn current_surface_snapshot(&self) -> Option<Arc<SurfaceSnapshot>> {
@@ -195,11 +191,7 @@ impl AppData {
             .and_then(|sample| Some(sample.snapshot.clone()))
     }
 
-    pub fn add_correction(
-        &mut self,
-        sample_index: usize,
-        correction: Box<dyn Correction>,
-    ) -> Option<usize> {
+    pub fn add_correction(&mut self, sample_index: usize, correction: Correction) -> Option<usize> {
         if let Some(sample) = self.samples.get_mut(sample_index) {
             let index = sample.add_correction(correction);
             self.refresh_min_max();
@@ -213,7 +205,7 @@ impl AppData {
         &mut self,
         sample_index: usize,
         correction_index: usize,
-    ) -> Result<Box<dyn Correction>, CorrectionError> {
+    ) -> Result<Correction, CorrectionError> {
         if let Some(sample) = self.samples.get_mut(sample_index) {
             if let Some(correction) = sample.remove_correction(correction_index) {
                 self.refresh_min_max();

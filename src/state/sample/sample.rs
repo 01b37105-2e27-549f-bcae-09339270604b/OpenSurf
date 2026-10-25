@@ -1,7 +1,7 @@
 use crate::state::impact::Impact;
 use crate::state::sample::{SampleView, SurfaceTexture};
 use crate::state::surface::{Correction, Surface, SurfaceSnapshot};
-use crate::state::{DragMode, Gradient, Vector2, Vector3};
+use crate::state::{ColorMap, DragMode, Gradient, Vector2, Vector3};
 use crate::utils::{screen_to_world, world_to_screen};
 
 use std::sync::Arc;
@@ -28,6 +28,10 @@ impl Sample {
             impacts: Vec::new(),
             view: SampleView::new(),
         }
+    }
+
+    pub fn view(&self) -> &SampleView {
+        &self.view
     }
 
     fn add_impact(&mut self, position: Vector2) -> Impact {
@@ -114,13 +118,13 @@ impl Sample {
         false
     }
 
-    pub fn add_correction(&mut self, correction: Box<dyn Correction>) -> usize {
+    pub fn add_correction(&mut self, correction: Correction) -> usize {
         let index = self.surface.add_correction(correction);
         self.snapshot = self.surface.bake();
         index
     }
 
-    pub fn remove_correction(&mut self, index: usize) -> Option<Box<dyn Correction>> {
+    pub fn remove_correction(&mut self, index: usize) -> Option<Correction> {
         let correction = self.surface.remove_correction(index);
         self.snapshot = self.surface.bake();
         correction
@@ -162,15 +166,20 @@ impl Sample {
         &mut self,
         ui: &mut Ui,
         gradient: Gradient,
+        color_map: ColorMap,
         global_min_max: Option<(f32, f32)>,
     ) {
         let max_tiles = SurfaceTexture::tiled(&self.snapshot);
         let visible_tiles = self.get_visible_tiles(max_tiles, ui.max_rect().size());
 
         // Gets the texture tiles
-        let tiles = self
-            .texture
-            .get_or_update(ui, self.snapshot.clone(), gradient, global_min_max);
+        let tiles = self.texture.get_or_update(
+            ui,
+            self.snapshot.clone(),
+            gradient,
+            color_map,
+            global_min_max,
+        );
 
         // Displays all the visible ones
         for (tile_x, tile_y) in visible_tiles {

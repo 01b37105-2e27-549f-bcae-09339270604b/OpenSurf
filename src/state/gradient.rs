@@ -38,11 +38,11 @@ impl ColorStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Interpolation {
     Linear,
-    // EaseIn,
-    // EaseOut,
-    // EaseInOut,
-    // Step,
-    // Smoothstep,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+    Step,
+    Smoothstep,
 }
 
 fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
@@ -51,26 +51,26 @@ fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
         .clamp(0.0, 255.0) as u8
 }
 
-fn apply_curve(mode: Interpolation, t: f32) -> f32 {
+pub fn apply_curve(mode: Interpolation, t: f32) -> f32 {
     match mode {
         Interpolation::Linear => t,
-        // Interpolation::EaseIn => t * t,
-        // Interpolation::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
-        // Interpolation::EaseInOut => {
-        //     if t < 0.5 {
-        //         2.0 * t * t
-        //     } else {
-        //         1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
-        //     }
-        // }
-        // Interpolation::Step => {
-        //     if t < 1.0 {
-        //         0.0
-        //     } else {
-        //         1.0
-        //     }
-        // }
-        // Interpolation::Smoothstep => t * t * (3.0 - 2.0 * t),
+        Interpolation::EaseIn => t * t,
+        Interpolation::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
+        Interpolation::EaseInOut => {
+            if t < 0.5 {
+                2.0 * t * t
+            } else {
+                1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
+            }
+        }
+        Interpolation::Step => {
+            if t < 1.0 {
+                0.0
+            } else {
+                1.0
+            }
+        }
+        Interpolation::Smoothstep => t * t * (3.0 - 2.0 * t),
     }
 }
 
@@ -106,10 +106,23 @@ impl Gradient {
         &self.name
     }
 
+    pub fn stops(&self) -> &[ColorStop] {
+        &self.stops
+    }
+
+    pub fn interpolation(&self) -> Interpolation {
+        self.interpolation
+    }
+
     pub fn lut<const N: usize>(&self) -> GradientLut<N> {
         GradientLut {
             data: std::array::from_fn(|i| {
-                let t = i as f32 / (N - 1) as f32;
+                let t = if N <= 1 {
+                    0.0
+                } else {
+                    i as f32 / (N - 1) as f32
+                };
+
                 self.rgba8_at(t)
             }),
         }
