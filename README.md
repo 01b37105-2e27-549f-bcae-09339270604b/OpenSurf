@@ -1,9 +1,5 @@
 # OpenSurf - FOS Surface Analysis
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/yourusername/opensurf/rust.yml?branch=main)](https://github.com/yourusername/opensurf/actions)
-[![Downloads](https://img.shields.io/github/downloads/yourusername/opensurf/total)](https://github.com/yourusername/opensurf/releases)
-[![License](https://img.shields.io/badge/license-GPL_3.0-blue)](LICENSE.txt)
-
 OpenSurf is a **desktop tool** for post-processing and analyzing height maps. It allows you to:
 
 * **Visualize** height maps in 2D with customizable color scales.
@@ -11,6 +7,10 @@ OpenSurf is a **desktop tool** for post-processing and analyzing height maps. It
 * **Correlate** height maps with custom labels and gradient extrema.
 * **Mark, analyze, and compare** regions with selection tools and built-in topographic metrics.
 * **Extend with Python** to explore and manipulate data in your own way.
+
+> ⚠️ **Legacy Python prototype**
+>
+> This project is a Rust rewrite of an earlier Python prototype. That prototype explored some features that aren't in OpenSurf yet, but it is unmaintained, its implementations are less complete, and it is kept only as a historical reference: [link](https://github.com/01b37105-2e27-549f-bcae-09339270604b/s2i)
 
 OpenSurf is written in pure **Rust** for speed and efficiency. It uses [`eframe/egui`](https://github.com/emilk/egui) for the GUI and supports Python modules for custom functionality. It is lightweight in **RAM and CPU usage**, parsing and displaying huge height maps fluidly. It runs on **Windows, macOS, and Linux**.
 
@@ -26,7 +26,7 @@ It’s stable for daily use but still **under development**, mainly driven by th
 
 ## First Option - Prebuilt binaries
 
-Download the latest release from [Releases](#) for your platform.
+When 1.0 will be achieved the latest release will be available from [Releases](#) for your platform.
 
 ## Second Option - Build from source
 
