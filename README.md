@@ -1,5 +1,7 @@
 # OpenSurf - FOS Surface Analysis
 
+![Application Screenshot](assets/app_illustration.png)
+
 OpenSurf is a **desktop tool** for post-processing and analyzing height maps. It allows you to:
 
 * **Visualize** height maps in 2D with customizable color scales.
@@ -19,8 +21,6 @@ It’s stable for daily use but still **under development**, mainly driven by th
 > ⚠️ **AI Use in Development**
 >
 > OpenSurf development is **not AI-driven**. We aim to make a limited, educated, and responsible use of AI tools. Pull requests that are obviously and poorly AI-generated will be automatically rejected.
-
-![Application Screenshot](assets/app_illustration.png)
 
 # ⚙️ Installation
 
